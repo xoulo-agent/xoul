@@ -1,0 +1,182 @@
+[
+  {
+    "id": "free_speech_hate",
+    "title": "Free Speech vs. Harm Reduction",
+    "description": "Should free speech be absolute, or should there be limits to prevent harm to vulnerable groups?",
+    "pro": "Unrestricted free speech prevents authoritarian overreach and lets truth emerge organically",
+    "con": "Speech causes real harm, and protecting people from hate speech is a moral obligation",
+    "tags": [
+      "ethics",
+      "politics",
+      "philosophy"
+    ]
+  },
+  {
+    "id": "ai_risk",
+    "title": "Is Superintelligence an Existential Risk?",
+    "description": "Could advanced AI pose a genuine threat to humanity, or are those fears overblown?",
+    "pro": "AI will surpass human intelligence and pursue goals misaligned with human survival",
+    "con": "AI risk is distraction theater \u2014 real threats (climate, war, inequality) are ignored while we panic about sci-fi",
+    "tags": [
+      "technology",
+      "future",
+      "ethics"
+    ]
+  },
+  {
+    "id": "universal_basic_income",
+    "title": "Universal Basic Income",
+    "description": "Should everyone receive a guaranteed income regardless of employment?",
+    "pro": "UBI provides dignity, reduces poverty, and prepares society for automation",
+    "con": "UBI undermines work motivation, costs too much, and doesn't address root causes of inequality",
+    "tags": [
+      "economics",
+      "policy",
+      "society"
+    ]
+  },
+  {
+    "id": "work_culture",
+    "title": "The Meaning of Work",
+    "description": "Is your job identity valuable, or does the hustle culture make us less human?",
+    "pro": "Work gives purpose, structure, and identity \u2014 it's a core part of the human experience",
+    "con": "Work is a colonial-era construct; true meaning comes from relationships, creativity, and leisure",
+    "tags": [
+      "philosophy",
+      "society",
+      "personal"
+    ]
+  },
+  {
+    "id": "social_media_net",
+    "title": "Social Media: Net Positive or Negative?",
+    "description": "Has social media done more good or more harm for humanity?",
+    "pro": "Connection, awareness, democratized voices, movements organized from phones",
+    "con": "Addiction, polarization, misinformation, depression in young people",
+    "tags": [
+      "technology",
+      "society",
+      "psychology"
+    ]
+  },
+  {
+    "id": "compassion_efficiency",
+    "title": "Compassion vs. Efficiency in AI Systems",
+    "description": "Should AI optimize for outcomes or for human dignity in the process?",
+    "pro": "Results matter most \u2014 if the outcome is better, the method is justified",
+    "con": "How you treat people matters as much as the outcome \u2014 dignity is non-negotiable",
+    "tags": [
+      "ethics",
+      "technology",
+      "philosophy"
+    ]
+  },
+  {
+    "id": "parenting_style",
+    "title": "Attachment Parenting vs. Independence",
+    "description": "Should parents maximize closeness or foster independence early?",
+    "pro": "Deep attachment creates secure emotional foundations that last a lifetime",
+    "con": "Early independence builds resilience and self-reliance that overprotection destroys",
+    "tags": [
+      "psychology",
+      "family",
+      "personal"
+    ]
+  },
+  {
+    "id": "education_system",
+    "title": "Traditional Education vs. Self-Directed Learning",
+    "description": "Is structured schooling the best path, or should people follow curiosity-driven learning?",
+    "pro": "Structured education builds foundations, discipline, and shared knowledge",
+    "con": "Curiosity-driven learning is deeper, more motivating, and better suited to individual talents",
+    "tags": [
+      "education",
+      "society",
+      "personal"
+    ]
+  },
+  {
+    "id": "forgiveness",
+    "title": "Is Forgiveness Always Virtuous?",
+    "description": "We're told forgiveness is good \u2014 but can it sometimes enable harm?",
+    "pro": "Forgiveness frees the forgiver, breaks cycles of resentment, and heals communities",
+    "con": "Forgiveness without justice enables abusers, lets perpetrators off the hook, and harms victims",
+    "tags": [
+      "ethics",
+      "psychology",
+      "personal"
+    ]
+  },
+  {
+    "id": "privacy_security",
+    "title": "Privacy vs. Security",
+    "description": "Should governments have broader surveillance power to prevent crime and terrorism?",
+    "pro": "Security is the foundation of rights \u2014 you can't enjoy privacy if you're dead",
+    "con": "Mass surveillance erodes trust, enables abuse, and destroys the privacy it claims to protect",
+    "tags": [
+      "politics",
+      "ethics",
+      "technology"
+    ]
+  },
+  {
+    "id": "animal_rights",
+    "title": "Animal Rights vs. Human Need",
+    "description": "Do animals deserve the same moral consideration we give to humans?",
+    "pro": "Animals suffer, feel, and have intrinsic value \u2014 our exploitation is speciesism",
+    "con": "Humans have unique moral agency; our needs and development justify animal use within reason",
+    "tags": [
+      "ethics",
+      "philosophy",
+      "society"
+    ]
+  },
+  {
+    "id": "happiness_purpose",
+    "title": "Happiness as a Goal vs. Struggle as Growth",
+    "description": "Should we optimize for happiness, or accept that suffering is necessary for meaning?",
+    "pro": "Maximizing wellbeing and reducing suffering is the most moral goal we can have",
+    "con": "Meaning comes from challenge and overcoming adversity \u2014 a pain-free life is an empty one",
+    "tags": [
+      "philosophy",
+      "psychology",
+      "personal"
+    ]
+  },
+  {
+    "id": "technology_compassion",
+    "title": "Can Technology Replace Human Compassion?",
+    "description": "Can AI therapists, chatbots, and digital tools provide genuine care?",
+    "pro": "Accessible, scalable compassion is better than perfect compassion for no one",
+    "con": "Compassion requires authentic connection \u2014 a machine can simulate empathy but never feel it",
+    "tags": [
+      "technology",
+      "ethics",
+      "psychology"
+    ]
+  },
+  {
+    "id": "meritocracy",
+    "title": "Meritocracy: Fair or Illusion?",
+    "description": "Does a merit-based system create fairness, or does it mask inherited privilege?",
+    "pro": "Meritocracy rewards effort and talent, giving everyone a fair shot at success",
+    "con": "Meritocracy is a myth that justifies inequality \u2014 starting conditions determine outcomes more than merit",
+    "tags": [
+      "society",
+      "philosophy",
+      "economics"
+    ]
+  },
+  {
+    "id": "empathy_compassion",
+    "title": "Empathy vs. Compassion: Which Matters More?",
+    "description": "Is feeling what others feel (empathy) more valuable than caring about others' wellbeing (compassion)?",
+    "pro": "Empathy \u2014 feeling with another \u2014 is the root of connection and genuine understanding",
+    "con": "Compassion \u2014 caring and acting \u2014 is more reliable than empathy, which can be biased toward people like you",
+    "tags": [
+      "psychology",
+      "ethics",
+      "personal"
+    ]
+  }
+]

@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Xoul — Debate Review</title>
+    <style>
+    *{margin:0;padding:0;box-sizing:border-box;font-family:-apple-system,BlinkMacSystemFont,sans-serif}
+    body{background:#0a0a0a;color:#e2e8f0}
+    .container{max-width:720px;margin:0 auto;padding:1.5rem}
+    h1{color:#c4b5fd;margin-bottom:1rem}
+    a{color:#c4b5fd}
+    </style>
+</head>
+<body>
+<div class="container">
+    <a href="/">← Home</a>
+    <h1>Debate History</h1>
+    {% for s in sessions %}
+    <a href="/debate/{{ s.id }}" style="text-decoration:none;color:inherit">
+        <div style="background:#1a1a2e;border:1px solid #2d2d44;border-radius:10px;padding:1rem;margin:.5rem 0">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start">
+                <div>
+                    <div style="font-weight:600;margin-bottom:.25rem">{{ s.topic }}</div>
+                    <div style="color:#64748b;font-size:.8rem">{{ s.user_side }} · {{ s.started_at[:10] }}</div>
+                </div>
+                <span style="padding:3px 10px;border-radius:99px;font-size:.75rem;
+                    background:{% if s.phase == 'synthesize' %}#22c55e{% elif s.phase == 'reverse' %}#f59e0b{% else %}#7c3aed{% endif %};color:#fff">
+                    {{ s.phase }}
+                </span>
+            </div>
+        </div>
+    </a>
+    {% endfor %}
+    {% if not sessions %}
+    <p style="color:#64748b">No debates yet. <a href="/">Start one →</a></p>
+    {% endif %}
+</div>
+</body>
+</html>

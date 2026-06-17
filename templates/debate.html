@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Xoul — {{ session.topic }}</title>
+    <link rel="stylesheet" href="/static/debate.css">
+</head>
+<body>
+<div class="container">
+    <a href="/" class="back-link">← Back to Xoul</a>
+    <h1 class="debate-title">{{ session.topic }}</h1>
+
+    <div class="phase-bar" id="phases">
+        <span class="phase-step" id="ph-intro">INTRO</span>
+        <span class="phase-step" id="ph-defend">DEFEND</span>
+        <span class="phase-step" id="ph-reverse">REVERSE</span>
+        <span class="phase-step" id="ph-synthesize">SYNTHESIZE</span>
+    </div>
+
+    <div id="chat"></div>
+
+    <div id="loading">
+        <div class="spinner"></div>
+        <p style="color:#64748b;font-size:.9rem">Xoul is thinking...</p>
+    </div>
+
+    <div id="input-area">
+        <textarea id="input" placeholder="Type your argument..." rows="2"></textarea>
+        <button id="send-btn">Send</button>
+    </div>
+
+    <button class="score-btn" id="score-btn">📊 Score This Debate</button>
+    <div class="score-panel" id="score-panel">
+        <div class="sr"><span class="sl">Conviction</span><div class="sbar"><div class="sfill" id="bar-conviction"></div></div><span class="sval" id="v-conviction">—</span></div>
+        <div class="sr"><span class="sl">Fairness</span><div class="sbar"><div class="sfill" id="bar-fairness"></div></div><span class="sval" id="v-fairness">—</span></div>
+        <div class="sr"><span class="sl">Depth</span><div class="sbar"><div class="sfill" id="bar-depth"></div></div><span class="sval" id="v-depth">—</span></div>
+        <div class="sr"><span class="sl">Surprise</span><div class="sbar"><div class="sfill" id="bar-surprise"></div></div><span class="sval" id="v-surprise">—</span></div>
+    </div>
+</div>
+
+<script>
+(function(){
+    var SID = "{{ session.id }}";
+    var curPhase = "{{ session.phase }}";
+    var turns = {{ session.turns | tojson }};
+    var chat = document.getElementById('chat');
+
+    // Render existing turns
+    for (var i = 0; i < turns.length; i++) {
+        var t = turns[i];
+        var cls, label;
+        if (t.role === 'user') {
+            cls = 't-user';
+            label = 'YOU';
+        } else if (t.phase === 'reverse') {
+            cls = 't-coach';
+            label = 'XOUL (COACH)';
+        } else if (t.phase === 'synthesize') {
+            cls = 't-synth';
+            label = 'XOUL (DEBRIEF)';
+        } else {
+            cls = 't-steel';
+            label = 'XOUL';
+        }
+        chat.innerHTML += '<div class="turn ' + cls + '"><div class="t-label">' + label + '</div><div class="t-text">' + esc(t.content) + '</div></div>';
+    }
+
+    // Phase bar
+    var order = ['intro','defend','reverse','synthesize'];
+    function updatePhases(p) {
+        curPhase = p;
+        for (var i = 0; i < order.length; i++) {
+            var el = document.getElementById('ph-' + order[i]);
+            el.className = 'phase-step';
+            if (order[i] === p) el.classList.add('active');
+            else if (order.indexOf(order[i]) < order.indexOf(p)) el.classList.add('done');
+        }
+    }
+    updatePhases(curPhase);
+
+    // Send
+    function send() {
+        var inp = document.getElementById('input');
+        var btn = document.getElementById('send-btn');
+        var msg = inp.value.trim();
+        if (!msg) return;
+        inp.value = '';
+        btn.disabled = true;
+
+        chat.innerHTML += '<div class="turn t-user"><div class="t-label">YOU</div><div class="t-text">' + esc(msg) + '</div></div>';
+        document.getElementById('loading').style.display = 'block';
+        scrollToBot();
+
+        var body = new FormData();
+        body.append('session_id', SID);
+        body.append('message', msg);
+
+        fetch('/api/send', { method: 'POST', body: body })
+        .then(function(r){ return r.json(); })
+        .then(function(data){
+            document.getElementById('loading').style.display = 'none';
+
+            if (data.phase && data.phase !== curPhase) updatePhases(data.phase);
+
+            var label, cls;
+            if (data.phase === 'reverse') { cls = 't-coach'; label = 'XOUL (COACH)'; }
+            else if (data.phase === 'synthesize') { cls = 't-synth'; label = 'XOUL (DEBRIEF)'; }
+            else { cls = 't-steel'; label = 'XOUL'; }
+
+            chat.innerHTML += '<div class="turn ' + cls + '"><div class="t-label">' + label + '</div><div class="t-text">' + esc(data.response) + '</div></div>';
+            scrollToBot();
+
+            if (data.phase === 'synthesize') {
+                document.getElementById('input-area').style.display = 'none';
+                document.getElementById('score-btn').style.display = 'inline-block';
+            }
+        })
+        .catch(function(e){
+            document.getElementById('loading').style.display = 'none';
+            chat.innerHTML += '<div class="turn t-steel"><div class="t-label">ERROR</div><div class="t-text">' + esc(e.message) + '</div></div>';
+            scrollToBot();
+        });
+        btn.disabled = false;
+    }
+
+    document.getElementById('send-btn').addEventListener('click', send);
+    document.getElementById('input').addEventListener('keydown', function(e){
+        if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); }
+    });
+
+    // Score
+    document.getElementById('score-btn').addEventListener('click', function(){
+        document.getElementById('score-btn').style.display = 'none';
+        document.getElementById('score-panel').style.display = 'block';
+        fetch('/api/score/' + SID, { method: 'POST' })
+        .then(function(r){ return r.json(); })
+        .then(function(d){
+            ['conviction','fairness','depth','surprise'].forEach(function(k){
+                document.getElementById('v-'+k).textContent = d[k];
+                document.getElementById('bar-'+k).style.width = d[k] + '%';
+            });
+        });
+    });
+
+    function esc(s) {
+        var d = document.createElement('div');
+        d.textContent = s;
+        return d.innerHTML;
+    }
+    function scrollToBot() { window.scrollTo(0, document.body.scrollHeight); }
+    scrollToBot();
+})();
+</script>
+</body>
+</html>

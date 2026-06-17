@@ -1,0 +1,41 @@
+*{margin:0;padding:0;box-sizing:border-box;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif}
+body{background:#0a0a0a;color:#e2e8f0;line-height:1.7}
+.container{max-width:760px;margin:0 auto;padding:1.5rem}
+.debate-title{font-size:1.5rem;font-weight:700;background:linear-gradient(135deg,#7c3aed,#ec4899);-webkit-background-clip:text;-webkit-text-fill-color:transparent;margin:.5rem 0}
+.phase-bar{display:flex;gap:.5rem;margin:1rem 0}
+.phase-step{padding:5px 12px;border-radius:16px;font-size:.75rem;font-weight:600;letter-spacing:.05em;
+    background:#1a1a2e;color:#64748b;border:1px solid #2d2d44;transition:all .4s}
+.phase-step.active{background:#7c3aed;color:#fff;border-color:#7c3aed;box-shadow:0 0 15px rgba(124,58,237,0.27)}
+.phase-step.done{background:rgba(34,197,94,0.13);color:#22c55e;border-color:#22c55e}
+.back-link{color:#94a3b8;text-decoration:none;font-size:.9rem}
+.back-link:hover{color:#c4b5fd}
+.turn{padding:1rem 1.25rem;border-radius:10px;margin:.6rem 0;max-width:92%}
+.t-steel{background:#1a1a2e;border-left:3px solid #7c3aed;margin-right:auto}
+.t-user{background:#0f0f2a;border-left:3px solid #ec4899;margin-left:auto}
+.t-coach{background:rgba(34,197,94,0.08);border-left:3px solid #22c55e;margin-right:auto}
+.t-synth{background:rgba(245,158,11,0.08);border-left:3px solid #f59e0b;margin-right:auto;max-width:100%}
+.t-label{font-size:.7rem;text-transform:uppercase;font-weight:700;letter-spacing:.1em;color:#64748b;margin-bottom:.3rem}
+.t-text{white-space:pre-wrap;font-size:.95rem}
+#input-area{display:flex;gap:.5rem;margin-top:1rem;padding-top:.75rem;position:sticky;bottom:0;
+    background:linear-gradient(transparent,#0a0a0a 30%)}
+#input-area textarea{flex:1;padding:12px 14px;background:#0f0f1a;border:1px solid #2d2d44;border-radius:8px;
+    color:#e2e8f0;resize:none;min-height:48px;font-size:1rem;font-family:inherit}
+#input-area textarea:focus{outline:none;border-color:#7c3aed}
+#send-btn{padding:10px 22px;border-radius:8px;border:none;cursor:pointer;font-size:.95rem;font-weight:600;
+    background:linear-gradient(135deg,#7c3aed,#ec4899);color:#fff;transition:opacity .2s}
+#send-btn:hover{opacity:.85}
+#send-btn:disabled{opacity:.4;cursor:not-allowed}
+#loading{display:none;text-align:center;padding:1rem}
+.spinner{width:28px;height:28px;border:3px solid #334155;border-top-color:#7c3aed;
+    border-radius:50%;animation:spin .7s linear infinite;margin:0 auto .4rem}
+@keyframes spin{to{transform:rotate(360deg)}}
+.score-btn{margin:1rem 0;padding:10px 20px;border-radius:8px;border:1px solid #7c3aed;background:transparent;
+    color:#c4b5fd;cursor:pointer;font-size:.9rem;display:none}
+.score-btn:hover{background:rgba(124,58,237,0.13)}
+.score-panel{background:#1a1a2e;border:1px solid #2d2d44;border-radius:12px;padding:1.5rem;margin:1rem 0;display:none}
+.sr{display:flex;gap:1rem;align-items:center;padding:.5rem 0}
+.sr:not(:last-child){border-bottom:1px solid #2d2d44}
+.sl{min-width:80px;font-weight:600;font-size:.85rem;text-transform:uppercase;letter-spacing:.05em;color:#94a3b8}
+.sbar{flex:1;height:8px;background:#0f0f1a;border-radius:4px;overflow:hidden}
+.sfill{height:100%;border-radius:4px;background:linear-gradient(90deg,#7c3aed,#ec4899);transition:width .6s}
+.sval{min-width:36px;text-align:right;font-weight:700;font-size:1.05rem}

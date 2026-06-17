@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Xoul — The Argument Gym</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<div class="container">
+    <h1>Xoul</h1>
+    <p class="tagline">The argument gym — train your mind, grow your empathy.</p>
+
+    <div class="card">
+        <h2>Choose your battle ground</h2>
+        <p style="color:#94a3b8;margin:.5rem 0">Pick a topic, then argue your side — and the other side.</p>
+
+        <select id="topic-select" size="8" style="max-height:320px;margin:1rem 0"></select>
+
+        <div style="margin:1rem 0">
+            <div class="flex-row" style="margin-bottom:.5rem">
+                <label><input type="radio" name="side" value="pro" checked> I believe this is <b>true</b></label>
+                <label><input type="radio" name="side" value="con"> I believe this is <b>false</b></label>
+            </div>
+            <textarea id="belief-input" rows="3"
+                placeholder="Describe your belief in 1-2 sentences..."></textarea>
+        </div>
+
+        <button class="btn btn-steel" id="start-btn">⚔️  Begin the Xoul Debate</button>
+    </div>
+
+    <footer>
+        Xoul — Make intellectual humility trainable.<br>
+        <a href="/review" class="btn btn-outline btn-sm" style="margin-top:.5rem">Debate History</a>
+    </footer>
+</div>
+<script>
+(function(){
+    var topics = {{ topics | tojson }};
+    var sel = document.getElementById('topic-select');
+    var belief = document.getElementById('belief-input');
+
+    if (sel) {
+        for (var i = 0; i < topics.length; i++) {
+            var opt = document.createElement('option');
+            opt.value = topics[i].id;
+            opt.text = topics[i].title;
+            opt.dataset.pro = topics[i].pro;
+            opt.dataset.con = topics[i].con;
+            sel.appendChild(opt);
+        }
+    }
+
+    function updateBelief() {
+        var o = sel.options[sel.selectedIndex];
+        var s = document.querySelector('input[name=side]:checked').value;
+        belief.value = s === 'pro' ? o.dataset.pro : o.dataset.con;
+    }
+
+    sel.addEventListener('change', updateBelief);
+    document.querySelectorAll('input[name=side]').forEach(function(r) {
+        r.addEventListener('change', updateBelief);
+    });
+    updateBelief();
+
+    document.getElementById('start-btn').addEventListener('click', function(){
+        var o = sel.options[sel.selectedIndex];
+        var s = document.querySelector('input[name=side]:checked').value;
+        var topicTitle = o.text;
+        var beliefText = belief.value.trim() || (s === 'pro' ? o.dataset.pro : o.dataset.con);
+
+        var body = new FormData();
+        body.append('topic', topicTitle);
+        body.append('belief', beliefText);
+        body.append('side', s);
+
+        var btn = document.getElementById('start-btn');
+        btn.textContent = '⏳ Steel is thinking...';
+        btn.disabled = true;
+
+        fetch('/api/new-session', { method: 'POST', body: body })
+        .then(function(r){ return r.json(); })
+        .then(function(d){
+            if (d.session_id) {
+                window.location.href = '/debate/' + d.session_id;
+            }
+        })
+        .catch(function(e){
+            alert('Error: ' + e.message);
+            btn.textContent = '⚔️  Begin the Xoul Debate';
+            btn.disabled = false;
+        });
+    });
+})();
+</script>
+</body>
+</html>
