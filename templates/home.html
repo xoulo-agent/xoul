@@ -15,7 +15,13 @@
         <h2>Choose your battle ground</h2>
         <p style="color:#94a3b8;margin:.5rem 0">Pick a topic, then argue your side — and the other side.</p>
 
-        <select id="topic-select" size="8" style="max-height:320px;margin:1rem 0"></select>
+        <select id="topic-select" size="8" style="max-height:320px;margin:0 0 .75rem"></select>
+
+        <div id="custom-topic-area" style="display:none;margin:.5rem 0">
+            <input type="text" id="custom-topic" placeholder="Enter your own topic..."
+                style="width:100%;padding:12px 14px;background:#0f0f1a;border:1px solid #2d2d44;border-radius:8px;color:#e2e8f0;font-size:1rem;font-family:inherit">
+        </div>
+        <button id="custom-toggle" class="btn btn-outline btn-sm" style="margin:.5rem 0">✏️ Bring your own topic</button>
 
         <div style="margin:1rem 0">
             <div class="flex-row" style="margin-bottom:.5rem">
@@ -63,11 +69,31 @@
     });
     updateBelief();
 
+    var customToggle = document.getElementById('custom-toggle');
+    var customTopic = document.getElementById('custom-topic');
+    var customArea = document.getElementById('custom-topic-area');
+    var isCustom = false;
+
+    customToggle.addEventListener('click', function(){
+        isCustom = !isCustom;
+        customArea.style.display = isCustom ? 'block' : 'none';
+        sel.style.display = isCustom ? 'none' : 'block';
+        customToggle.textContent = isCustom ? '📋 Preset topics' : '✏️ Bring your own topic';
+        if (isCustom) {
+            belief.value = '';
+            belief.placeholder = 'Describe your belief in 1-2 sentences...';
+            customTopic.focus();
+        } else {
+            updateBelief();
+        }
+    });
+
     document.getElementById('start-btn').addEventListener('click', function(){
-        var o = sel.options[sel.selectedIndex];
         var s = document.querySelector('input[name=side]:checked').value;
-        var topicTitle = o.text;
-        var beliefText = belief.value.trim() || (s === 'pro' ? o.dataset.pro : o.dataset.con);
+        var topicTitle = isCustom ? customTopic.value.trim() : sel.options[sel.selectedIndex].text;
+        var beliefText = belief.value.trim() || (isCustom ? '' : (s === 'pro' ? sel.options[sel.selectedIndex].dataset.pro : sel.options[sel.selectedIndex].dataset.con));
+        if (!topicTitle) { alert('Please pick or enter a topic'); return; }
+        if (!beliefText) { alert('Please describe your belief'); return; }
 
         var body = new FormData();
         body.append('topic', topicTitle);

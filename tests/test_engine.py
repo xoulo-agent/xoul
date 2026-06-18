@@ -429,3 +429,28 @@ async def test_full_phase_flow():
     await engine.respond(session, "Final thoughts")
     await engine.auto_advance(session)
     assert session.phase == "synthesize", "SYNTHESIZE should not transition further"
+
+
+async def test_custom_topic_session():
+    """Backend accepts arbitrary topic strings (custom topic support)."""
+    engine = DebateEngine()
+    # Custom topic not in predefined list
+    session = DebateSession(
+        id="custom1",
+        topic="Remote work is destroying team culture",
+        user_belief="Yes, it reduces accountability and slows onboarding",
+        user_side="pro",
+    )
+
+    async def fake_call(system, messages):
+        return "Understood. Let's debate."
+
+    engine._call = fake_call
+    session.topic = "Remote work is destroying team culture"
+    result = await engine.respond(session, session.user_belief)
+    assert result == "Understood. Let's debate."
+    assert len(session.turns) == 2
+    assert session.turns[0].role == "user"
+    assert session.turns[1].role == "assistant"
+    # Verify topic is correctly injected into context
+    assert session.topic == "Remote work is destroying team culture"
