@@ -24,23 +24,28 @@ People think they're open-minded but they live in epistemic bubbles. They've nev
 ## Architecture
 
 ```
-┌─────────────┐     ┌──────────────┐     ┌────────────┐
-│   Web UI     │────▶│  FastAPI     │────▶│  Ollama    │
-│  (Jinja2)    │◀────│  Engine      │◀────│  (gemma4)  │
-└─────────────┘     └──────────────┘     └────────────┘
-
-engine/
-  debate.py       Core round logic, turn management
-  steelman.py     Argument quality scoring, role reversal
-  synthesize.py   Post-debate reflection engine
-  prompts.py      System prompts for each debate phase
-  topics.py       Built-in topic library
-  scoring.py      Humility score, growth tracking
+┌──────────────┐     ┌───────────────┐     ┌──────────────┐
+│   Web UI     │────▶│  FastAPI      │────▶│  Ollama      │
+│  (Jinja2)    │◀────│  (main.py)    │◀────│  (gemma4)    │
+└──────────────┘     └───────────────┘     └──────────────┘
+                        │
+                        │ imports
+                        ▼
+                  ┌───────────────┐
+                  │  engine/      │
+                  │  debate.py    │
+                  └───────────────┘
 
 data/
-  topics.json     Topic database with context
-  sessions/       User debate history
+  topics.py         20+ built-in debate topics
+  sessions/         User debate history (JSON)
 ```
+
+**Module breakdown:**
+- `main.py` — FastAPI app, routes, session I/O, Jinja2 rendering
+- `engine/debate.py` — Core debate engine: `DebateEngine`, `DebateSession`, `Phase`, `Turn`, system prompts, Ollama integration
+- `data/topics.py` — Built-in topic database
+- `tests/test_engine.py` — 20 tests covering phase transitions, serialization, error handling, scoring
 
 ## Constraints
 
@@ -52,17 +57,18 @@ data/
 
 ## Roadmap
 
-### Phase 1: Core Engine (current)
+### Phase 1: Core Engine (✅ Shipped)
 - [x] Project scaffold
-- [ ] Debate engine with role reversal
-- [ ] Web UI with chat interface
-- [ ] Built-in topics (20+ starting topics across politics, science, ethics)
-- [ ] Post-debate synthesis and reflection
+- [x] Debate engine with role reversal (4 phases: INTRO → DEFEND → REVERSE → SYNTHESIZE)
+- [x] Web UI with chat interface
+- [x] Built-in topics (20 topics across politics, science, ethics)
+- [x] Post-debate synthesis and reflection
+- [x] Docker support
 
 ### Phase 2: Growth
 - [ ] Personality traits tracking (openness, humility, bias detection)
 - [ ] Topic tree — related topics, depth progression
-- [ ] Debate replay and review
+- [ ] Debate replay and review (basic /review page exists)
 - [ ] Export/share summaries
 
 ### Phase 3: Community
@@ -75,15 +81,39 @@ data/
 
 - **Backend:** FastAPI + Ollama (gemma4:26b or gemma4:31b)
 - **Frontend:** Jinja2 templates + vanilla JS
-- **Storage:** SQLite for sessions, JSON for topics
-- **Deployment:** Local first, then Docker
+- **Storage:** JSON files for sessions and topics
+- **Deployment:** Docker
 
 ## Running
 
+### Direct (dev)
 ```bash
 source .venv/bin/activate
 uvicorn main:app --reload --port 8080
 # Open http://localhost:8080
+```
+
+### Docker
+```bash
+docker build -t xoul .
+docker run -p 8080:8080 --name xoul --network host xoul
+# Open http://localhost:8080
+```
+
+**Requirements:** Ollama running locally with `gemma4:26b` or `gemma4:31b` loaded.
+
+## Environment
+
+| Variable | Default | Description |
+|---|---|---|
+| `OLLAMA_BASE` | `http://localhost:11434` | Ollama API endpoint |
+| `XOUL_MODEL` | `gemma4:26b` | Model name for debate |
+
+## Testing
+
+```bash
+source .venv/bin/activate
+python -m pytest tests/ -v
 ```
 
 ## Why This Exists
