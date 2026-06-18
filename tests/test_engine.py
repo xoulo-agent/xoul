@@ -454,3 +454,40 @@ async def test_custom_topic_session():
     assert session.turns[1].role == "assistant"
     # Verify topic is correctly injected into context
     assert session.topic == "Remote work is destroying team culture"
+
+
+async def test_replay_session_data():
+    """Replay loads session with full turn history."""
+    session = DebateSession(
+        id="replay1",
+        topic="AI is beneficial",
+        user_belief="Yes, it boosts productivity",
+        user_side="pro",
+    )
+    session.turns.append(Turn(role="user", content="I think AI helps", phase="defend"))
+    session.turns.append(
+        Turn(role="assistant", content="Let's explore that", phase="defend")
+    )
+    session.turns.append(Turn(role="user", content="Exactly", phase="reverse"))
+    session.turns.append(
+        Turn(role="assistant", content="Good point", phase="reverse")
+    )
+    session.summary = "Great debate!"
+
+    dct = session.to_dict()
+    loaded = DebateSession.from_dict(dct)
+
+    # Replay needs full turn history
+    assert len(loaded.turns) == 4
+    # Turn 0 is user, turn 1 is assistant
+    assert loaded.turns[0].role == "user"
+    assert loaded.turns[1].role == "assistant"
+    # Turns from different phases are preserved
+    phases = [t.phase for t in loaded.turns]
+    assert "defend" in phases
+    assert "reverse" in phases
+    # Timestamps are present on every turn
+    for t, orig in zip(loaded.turns, session.turns):
+        assert t.timestamp == orig.timestamp
+    # Summary survives
+    assert loaded.summary == "Great debate!"

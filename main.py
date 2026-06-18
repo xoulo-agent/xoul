@@ -163,6 +163,15 @@ async def debate_page(request: Request, session_id: str):
     return await render("debate.html", {"request": request, "session": session})
 
 
+@app.get("/replay/{session_id}")
+async def replay_page(request: Request, session_id: str):
+    """Render a read-only replay view of a completed or in-progress debate."""
+    session = get_session(session_id)
+    if session is None:
+        return JSONResponse({"error": "Session not found"}, status_code=404)
+    return await render("replay.html", {"request": request, "session": session})
+
+
 @app.get("/review")
 async def review_page(request: Request):
     """Render the review page with recent sessions."""

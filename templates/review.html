@@ -9,27 +9,48 @@
     .container{max-width:720px;margin:0 auto;padding:1.5rem}
     h1{color:#c4b5fd;margin-bottom:1rem}
     a{color:#c4b5fd}
+    .card{background:#1a1a2e;border:1px solid #2d2d44;border-radius:10px;padding:1rem;margin:.5rem 0;transition:border-color .15s}
+    .card:hover{border-color:#7c3aed}
+    .card a{display:block;text-decoration:none;color:inherit}
+    .card-a{display:flex;justify-content:space-between;align-items:flex-start}
+    .card-topic{font-weight:600;margin-bottom:.25rem}
+    .card-meta{color:#64748b;font-size:.8rem}
+    .badge{padding:3px 10px;border-radius:99px;font-size:.75rem;font-weight:600}
+    .badge-intro{background:#7c3aed;color:#fff}
+    .badge-defend{background:#7c3aed;color:rgba(255,255,255,.7)}
+    .badge-reverse{background:#f59e0b;color:#fff}
+    .badge-synthesize{background:#22c55e;color:#fff}
+    .btn-link{display:inline-block;padding:4px 10px;border-radius:6px;font-size:.8rem;text-decoration:none;font-weight:600;margin-left:.75rem}
+    .btn-replay{border:1px solid rgba(124,58,237,.4);color:#c4b5fd}
+    .btn-replay:hover{background:rgba(124,58,237,.15)}
+    .btn-resume{border:1px solid rgba(245,158,11,.4);color:#fbbf24}
+    .btn-resume:hover{background:rgba(245,158,11,.15)}
     </style>
 </head>
 <body>
 <div class="container">
-    <a href="/">← Home</a>
+    <a href="/" style="color:#94a3b8;text-decoration:none">← Home</a>
     <h1>Debate History</h1>
     {% for s in sessions %}
-    <a href="/debate/{{ s.id }}" style="text-decoration:none;color:inherit">
-        <div style="background:#1a1a2e;border:1px solid #2d2d44;border-radius:10px;padding:1rem;margin:.5rem 0">
-            <div style="display:flex;justify-content:space-between;align-items:flex-start">
-                <div>
-                    <div style="font-weight:600;margin-bottom:.25rem">{{ s.topic }}</div>
-                    <div style="color:#64748b;font-size:.8rem">{{ s.user_side }} · {{ s.started_at[:10] }}</div>
+    <div class="card">
+        <div class="card-a">
+            <div>
+                <div class="card-topic">{{ s.topic }}</div>
+                <div class="card-meta">
+                    <span>{{ s.user_side }}</span> ·
+                    <span>{{ s.turns | length }} turns</span> ·
+                    <span>{{ s.started_at }}</span>
                 </div>
-                <span style="padding:3px 10px;border-radius:99px;font-size:.75rem;
-                    background:{% if s.phase == 'synthesize' %}#22c55e{% elif s.phase == 'reverse' %}#f59e0b{% else %}#7c3aed{% endif %};color:#fff">
-                    {{ s.phase }}
-                </span>
+                <div style="margin-top:.5rem">
+                    <span class="badge badge-{{ s.phase }}">{{ s.phase }}</span>
+                    <a href="/replay/{{ s.id }}" class="btn-link btn-replay">🎬 Replay</a>
+                    {% if s.phase != 'synthesize' %}
+                    <a href="/debate/{{ s.id }}" class="btn-link btn-resume">→ Resume</a>
+                    {% endif %}
+                </div>
             </div>
         </div>
-    </a>
+    </div>
     {% endfor %}
     {% if not sessions %}
     <p style="color:#64748b">No debates yet. <a href="/">Start one →</a></p>

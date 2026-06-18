@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Xoul — Replay {{ session.topic }}</title>
+    <link rel="stylesheet" href="/static/debate.css">
+    <style>
+        .replay-header { background: #1a1a2e; border: 1px solid #2d2d44; border-radius: 10px; padding: 1.25rem; margin: 1rem 0; }
+        .replay-header h2 { color: #c4b5fd; margin-bottom: .5rem; }
+        .replay-meta { color: #64748b; font-size: .85rem; }
+        .replay-meta span { margin-right: 1.25rem; }
+        .phase-group { margin: 1.25rem 0; }
+        .phase-badge { display: inline-block; padding: 4px 12px; border-radius: 99px; font-size: .75rem; font-weight: 700; letter-spacing: .06em; margin-bottom: .5rem; text-transform: uppercase; }
+        .phase-intro { background: rgba(124,58,237,.15); color: #a78bfa; border: 1px solid rgba(124,58,237,.3); }
+        .phase-defend { background: rgba(236,72,153,.15); color: #f472b6; border: 1px solid rgba(236,72,153,.3); }
+        .phase-reverse { background: rgba(34,197,94,.15); color: #4ade80; border: 1px solid rgba(34,197,94,.3); }
+        .phase-synthesize { background: rgba(245,158,11,.15); color: #fbbf24; border: 1px solid rgba(245,158,11,.3); }
+        .turn-time { font-size: .7rem; color: #475569; margin-top: .35rem; }
+        .turn { padding: 1rem 1.25rem; border-radius: 10px; margin: .4rem 0; max-width: 92%; }
+        .t-user { background: #0f0f2a; border-left: 3px solid #ec4899; margin-right: auto; }
+        .t-ai { background: #1a1a2e; border-left: 3px solid #7c3aed; margin-left: auto; }
+        .t-label { font-size: .7rem; text-transform: uppercase; font-weight: 700; letter-spacing: .1em; margin-bottom: .3rem; }
+        .label-you { color: #f472b6; }
+        .label-xoul { color: #a78bfa; }
+        .label-coach { color: #4ade80; }
+        .label-debrief { color: #fbbf24; }
+        .t-text { white-space: pre-wrap; font-size: .95rem; color: #cbd5e1; line-height: 1.7; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <a href="/review" style="color:#94a3b8;text-decoration:none;font-size:.9rem">← Back to History</a>
+
+    <div class="replay-header">
+        <h2>{{ session.topic }}</h2>
+        <div class="replay-meta">
+            <span>📖 {{ session.user_belief }}</span>
+            <span>⚖️ {{ session.user_side }}</span>
+            <span>🧠 {{ session.turns | length }} turns</span>
+            <span>📅 {{ session.started_at }}</span>
+        </div>
+    </div>
+
+    {% set ns = {'phase': ''} %}
+    {% for t in session.turns %}
+    {% if ns.phase != t.phase %}
+    {% set ns.phase = t.phase %}
+    <div class="phase-group">
+        <span class="phase-badge phase-{{ t.phase }}">{{ t.phase }}</span>
+    {% endif %}
+
+    {% set is_user = t.role == 'user' %}
+    <div class="turn {{ 't-user' if is_user else 't-ai' }}">
+        <div class="t-label {{ 'label-you' if is_user else ('label-coach' if t.phase == 'reverse' else ('label-debrief' if t.phase == 'synthesize' else 'label-xoul')) }}">
+            {{ 'YOU' if is_user else ('XOUL (COACH)' if t.phase == 'reverse' else ('XOUL (DEBRIEF)' if t.phase == 'synthesize' else 'XOUL')) }}
+        </div>
+        <div class="t-text">{{ t.content }}</div>
+        <div class="turn-time">{{ t.timestamp }}</div>
+    </div>
+    {% endfor %}
+
+    {% if session.summary %}
+    <div class="phase-group">
+        <span class="phase-badge phase-synthesize">Reflection</span>
+        <div class="turn t-ai" style="max-width:100%">
+            <div class="t-label label-debrief">Synthesis</div>
+            <div class="t-text">{{ session.summary }}</div>
+        </div>
+    </div>
+    {% endif %}
+
+    <div style="margin:2rem 0; text-align:center">
+        {% if session.phase == 'synthesize' %}
+        <a href="/debate/{{ session.id }}" class="btn btn-outline" style="color:#c4b5fd;border:1px solid #7c3aed;padding:.5rem 1.25rem;border-radius:8px;text-decoration:none;font-size:.9rem">
+            ↻ Return to this debate
+        </a>
+        {% else %}
+        <span style="color:#64748b;font-size:.9rem">This debate is not yet complete.</span>
+        {% endif %}
+    </div>
+</div>
+</body>
+</html>
