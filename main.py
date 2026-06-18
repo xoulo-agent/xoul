@@ -25,6 +25,7 @@ SESSIONS_DIR.mkdir(exist_ok=True)
 
 # Per-session locks to prevent race conditions on file I/O
 _session_locks: dict[str, asyncio.Lock] = {}
+_locks_guard: asyncio.Lock = asyncio.Lock()
 
 
 async def _acquire_lock(session_id: str) -> tuple[asyncio.Lock, bool]:
@@ -33,9 +34,10 @@ async def _acquire_lock(session_id: str) -> tuple[asyncio.Lock, bool]:
     Returns the lock and a flag indicating if it was a new lock.
     Caller is responsible for releasing.
     """
-    if session_id not in _session_locks:
-        _session_locks[session_id] = asyncio.Lock()
-    lock = _session_locks[session_id]
+    async with _locks_guard:
+        if session_id not in _session_locks:
+            _session_locks[session_id] = asyncio.Lock()
+        lock = _session_locks[session_id]
     await lock.acquire()
     return lock, True
 
@@ -123,6 +125,23 @@ def create_session(topic: str, belief: str, side: str) -> "DebateSession":
 
 app = FastAPI(title="Xoul", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="static")
+
+
+# ── Security headers middleware ──
+
+
+@app.middleware("http")
+async def add_security_headers(request: Request, call_next):
+    """Add standard security headers to every response."""
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["X-XSS-Protection"] = "1; mode=block"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    response.headers[
+        "Content-Security-Policy"
+    ] = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'"
+    return response
 
 
 # ── Pages ──

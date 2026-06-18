@@ -2,7 +2,7 @@ import json
 import logging
 import os
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timezone
 from enum import Enum
 from typing import Optional
 
@@ -21,12 +21,23 @@ class Phase(str, Enum):
     SYNTHESIZE = "synthesize"
 
 
+class LLMError(Exception):
+    """Raised when Ollama returns a user-facing error.
+
+    Carries the user-visible message so callers can display it directly.
+    """
+
+    def __init__(self, message: str) -> None:
+        self.message = message
+        super().__init__(message)
+
+
 @dataclass
 class Turn:
     role: str
     content: str
     phase: str
-    timestamp: str = field(default_factory=lambda: datetime.now().isoformat())
+    timestamp: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
 
 
 @dataclass
@@ -39,7 +50,7 @@ class DebateSession:
     phase: str = Phase.INTRO.value
     rounds_defended: int = 0
     rounds_reversed: int = 0
-    started_at: str = field(default_factory=lambda: datetime.now().isoformat())
+    started_at: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
     summary: Optional[str] = None
 
     def to_dict(self) -> dict:
@@ -154,20 +165,19 @@ class DebateEngine:
 
         # Keep last 10 turns (5 exchanges) to stay within context budget
         recent = session.turns[-10:]
-        messages = [{"role": t.role, "content": t.content} for t in recent]
+        messages: list[dict[str, str]] = [
+            {"role": "user", "content": f"Topic: {session.topic}\nYour belief: {session.user_belief}"}
+        ] + [{"role": t.role, "content": t.content} for t in recent]
 
         prompt = SYSTEM_PROMPTS.get(session.phase, SYSTEM_PROMPTS[Phase.DEFEND.value])
-        response = await self._call(prompt, messages)
-
-        # Don't store error responses as turns — they pollute conversation history
-        if (
-            not response.startswith("I can't")
-            and not response.startswith("Ollama")
-            and "Something went wrong" not in response
-        ):
+        try:
+            response = await self._call(prompt, messages)
+        except LLMError as exc:
+            return exc.message  # error message, not stored as turn
+        else:
             ai_turn = Turn(role="assistant", content=response, phase=session.phase)
             session.turns.append(ai_turn)
-        return response
+            return response
 
     async def auto_advance(self, session: DebateSession) -> bool:
         """Advance phase after each exchange. Returns True if phase changed."""
@@ -218,20 +228,34 @@ class DebateEngine:
             label = "You" if t.role == "user" else "Xoul"
             prompt += f"[{label}] {t.content}\n"
         messages = [{"role": "user", "content": prompt}]
-        raw = await self._call("You are a debate judge.", messages)
+        try:
+            raw = await self._call("You are a debate judge.", messages)
+        except LLMError:
+            return {k: 70 for k in ("conviction", "fairness", "depth", "surprise")}
         try:
             start = raw.find("{")
             end = raw.rfind("}") + 1
             if start >= 0 and end > start:
-                return json.loads(raw[start:end])
-        except (json.JSONDecodeError, TypeError):
+                result = json.loads(raw[start:end])
+                # Validate: all four keys present, values are ints in 0-100
+                required = {"conviction", "fairness", "depth", "surprise"}
+                if required.issubset(result.keys()):
+                    sanitized: dict[str, int] = {}
+                    for key in required:
+                        val = result[key]
+                        if isinstance(val, (int, float)):
+                            sanitized[key] = int(max(0, min(100, val)))
+                        else:
+                            sanitized[key] = 70
+                    return sanitized
+        except (json.JSONDecodeError, TypeError, ValueError, KeyError):
             pass
-        return {"conviction": 70, "fairness": 70, "depth": 70, "surprise": 70}
+        return {k: 70 for k in ("conviction", "fairness", "depth", "surprise")}
 
     async def _call(self, system: str, messages: list[dict]) -> str:
         """Call Ollama with error recovery and structured logging."""
         if not self._running:
-            return "The service is shutting down. Please refresh the page."
+            raise LLMError("The service is shutting down. Please refresh the page.")
         try:
             resp = await self.client.post(
                 "/api/chat",
@@ -244,29 +268,29 @@ class DebateEngine:
             )
         except httpx.ConnectError:
             logger.error("Cannot connect to Ollama at %s", OLLAMA_BASE)
-            return (
+            raise LLMError(
                 "I can't reach Ollama right now. "
                 "Please check the connection and try again."
             )
         except httpx.TimeoutException:
-            logger.error("Ollama request timed out after 180s")
-            return (
+            logger.error("Ollama request timed out after 30s")
+            raise LLMError(
                 "Ollama timed out. The model might be loading "
                 "or the request is too complex. Try again in a moment."
             )
         except Exception:
             logger.exception("Unexpected error talking to Ollama")
-            return "Something went wrong connecting to the AI. Please try again."
+            raise LLMError("Something went wrong connecting to the AI. Please try again.")
 
         if resp.status_code == 404:
             logger.warning("Model '%s' not found on Ollama", MODEL)
-            return (
+            raise LLMError(
                 "My model isn't available right now. "
                 "Please check the server configuration."
             )
         if resp.status_code != 200:
             logger.error("Ollama returned HTTP %d", resp.status_code)
-            return "Ollama returned an unexpected error. Please try again later."
+            raise LLMError("Ollama returned an unexpected error. Please try again later.")
 
         # Non-streaming response has the full message in one JSON object
         try:
@@ -288,11 +312,10 @@ class DebateEngine:
                     content_parts.append(chunk["message"]["content"])
             except json.JSONDecodeError:
                 continue
-        return (
-            "".join(content_parts)
-            if content_parts
-            else "Ollama returned an empty response"
-        )
+        result = "".join(content_parts)
+        if result:
+            return result
+        raise LLMError("Ollama returned an empty response")
 
     async def health_check(self) -> bool:
         """Check if Ollama is reachable and the model is loaded."""

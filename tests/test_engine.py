@@ -174,11 +174,15 @@ async def test_respond_uses_last_10_turns():
     engine._call = fake_call
     await engine.respond(session, "Final message")
 
-    # Should only pass last 10 existing turns (20 existing + 1 new = 21, last 10 = 10)
-    # After append user turn: 21 turns. last 10 = 10.
-    assert len(captured_messages) <= 10, (
-        f"Expected <=10 messages, got {len(captured_messages)}"
+    # 1 context message (topic/belief) + ~10 turn messages (user turn + last 10 existing)
+    assert len(captured_messages) <= 12, (
+        f"Expected <=12 messages (1 context + 10 turns + 1 user), "
+        f"got {len(captured_messages)}"
     )
+    # Verify the first message is the topic/belief context, not a turn
+    assert captured_messages[0]["role"] == "user"
+    assert "Topic: T" in captured_messages[0]["content"]
+    assert "Your belief: B" in captured_messages[0]["content"]
 
 
 async def test_synthesize_passes_turn_summaries():
@@ -301,6 +305,93 @@ async def test_ollama_empty_response():
     result = await engine.respond(session, "test")
     assert "empty" in result.lower()
     assert "Ollama" in result
+
+
+async def test_score_validates_int_range():
+    """Score clamps and sanitizes LLM output to 0-100 integers."""
+    engine = DebateEngine()
+
+    async def fake_clamp(system, messages):
+        # Out of range values
+        return '{"conviction": 150, "fairness": -20, "depth": 45.7, "surprise": 10}'
+
+    engine._call = fake_clamp
+    result = await engine.score(
+        DebateSession(id="1", topic="T", user_belief="B", user_side="pro")
+    )
+    assert result["conviction"] == 100
+    assert result["fairness"] == 0
+    assert result["depth"] == 45
+    assert result["surprise"] == 10
+
+
+async def test_score_rejects_non_numeric():
+    """Score falls back to 70 for non-numeric values."""
+    engine = DebateEngine()
+
+    async def fake_string(system, messages):
+        return '{"conviction": "high", "fairness": 80, "depth": 50, "surprise": 60}'
+
+    engine._call = fake_string
+    result = await engine.score(
+        DebateSession(id="1", topic="T", user_belief="B", user_side="pro")
+    )
+    assert result["conviction"] == 70
+    assert result["fairness"] == 80
+
+
+async def test_score_missing_key_fallback():
+    """Score falls back if required keys are missing."""
+    engine = DebateEngine()
+
+    async def fake_partial(system, messages):
+        return '{"conviction": 90, "fairness": 80}'
+
+    engine._call = fake_partial
+    result = await engine.score(
+        DebateSession(id="1", topic="T", user_belief="B", user_side="pro")
+    )
+    # All keys fallback since required set is not fully present
+    assert result == {"conviction": 70, "fairness": 70, "depth": 70, "surprise": 70}
+
+
+async def test_respond_includes_topic_belief_context():
+    """respond injects topic + belief before turns for context anchoring."""
+    engine = DebateEngine()
+    session = DebateSession(
+        id="1", topic="Free will matters", user_belief="Yes", user_side="pro"
+    )
+
+    captured_messages = None
+
+    async def fake_call(system, messages):
+        nonlocal captured_messages
+        captured_messages = messages
+        return "OK"
+
+    engine._call = fake_call
+    await engine.respond(session, "I think so")
+    assert captured_messages[0]["content"].startswith("Topic: Free will matters")
+    assert "Your belief: Yes" in captured_messages[0]["content"]
+
+
+async def test_llm_error_not_stored_as_turn():
+    """LLMError responses are NOT stored as turns in the session."""
+    import httpx as hx
+
+    engine = DebateEngine()
+    session = DebateSession(id="1", topic="T", user_belief="B", user_side="pro")
+
+    # Simulate a connect error — _call raises LLMError, respond catches it
+    async def raise_connect(*a, **kw):
+        raise hx.ConnectError("Connection refused")
+
+    engine.client.post = raise_connect
+    result = await engine.respond(session, "test")
+    assert "can't reach Ollama" in result or "Ollama" in result
+    # Only the user turn should be stored, NOT the error response
+    assert len(session.turns) == 1
+    assert session.turns[0].role == "user"
 
 
 async def test_full_phase_flow():
