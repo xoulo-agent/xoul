@@ -5,6 +5,37 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Xoul — The Argument Gym</title>
     <link rel="stylesheet" href="/static/style.css">
+    <style>
+        .surprise-btn {
+            background: linear-gradient(135deg, #ec4899, #8b5cf6);
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 0.95rem;
+            font-weight: 600;
+            margin: 0.5rem 0;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+        .surprise-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(139, 92, 246, 0.3);
+        }
+        .surprise-btn:disabled {
+            opacity: 0.6;
+            cursor: wait;
+            transform: none;
+        }
+        .surprise-anim {
+            animation: surprisePulse 0.4s ease-out;
+        }
+        @keyframes surprisePulse {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.05); }
+            100% { transform: scale(1); }
+        }
+    </style>
 </head>
 <body>
 <div class="container">
@@ -22,6 +53,11 @@
                 style="width:100%;padding:12px 14px;background:#0f0f1a;border:1px solid #2d2d44;border-radius:8px;color:#e2e8f0;font-size:1rem;font-family:inherit">
         </div>
         <button id="custom-toggle" class="btn btn-outline btn-sm" style="margin:.5rem 0">✏️ Bring your own topic</button>
+
+        <!-- Surprise Me button -->
+        <button id="surprise-btn" class="surprise-btn" title="Random topic selection">
+            🎲 Surprise Me
+        </button>
 
         <div style="margin:1rem 0">
             <div class="flex-row" style="margin-bottom:.5rem">
@@ -89,6 +125,13 @@
         belief.value = s === 'pro' ? o.dataset.pro : o.dataset.con;
     }
 
+    function selectTopicByIndex(index) {
+        sel.selectedIndex = index;
+        updateBelief();
+        sel.classList.add('surprise-anim');
+        setTimeout(function() { sel.classList.remove('surprise-anim'); }, 400);
+    }
+
     sel.addEventListener('change', updateBelief);
     document.querySelectorAll('input[name=side]').forEach(function(r) {
         r.addEventListener('change', updateBelief);
@@ -112,6 +155,44 @@
         } else {
             updateBelief();
         }
+    });
+
+    // Surprise Me button
+    var surpriseBtn = document.getElementById('surprise-btn');
+    surpriseBtn.addEventListener('click', function(){
+        surpriseBtn.disabled = true;
+        surpriseBtn.textContent = '🎲 Finding...';
+
+        fetch('/api/random-topic')
+        .then(function(r){ return r.json(); })
+        .then(function(data){
+            if (data.id) {
+                // Find and select this topic
+                for (var i = 0; i < topics.length; i++) {
+                    if (topics[i].id === data.id) {
+                        // Switch to preset mode if needed
+                        if (isCustom) {
+                            isCustom = false;
+                            customArea.style.display = 'none';
+                            sel.style.display = 'block';
+                            customToggle.textContent = '✏️ Bring your own topic';
+                        }
+                        selectTopicByIndex(i);
+                        // Update belief based on API response
+                        var s = document.querySelector('input[name=side]:checked').value;
+                        belief.value = s === 'pro' ? data.pro : data.con;
+                        break;
+                    }
+                }
+            }
+            surpriseBtn.textContent = '🎲 Surprise Me';
+            surpriseBtn.disabled = false;
+        })
+        .catch(function(e){
+            alert('Could not load random topic: ' + e.message);
+            surpriseBtn.textContent = '🎲 Surprise Me';
+            surpriseBtn.disabled = false;
+        });
     });
 
     document.getElementById('start-btn').addEventListener('click', function(){

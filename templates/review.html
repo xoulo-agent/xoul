@@ -2,49 +2,75 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Xoul — Debate Review</title>
     <style>
-    *{margin:0;padding:0;box-sizing:border-box;font-family:-apple-system,BlinkMacSystemFont,sans-serif}
+    *{margin:0;padding:0;box-sizing:border-box;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif}
     body{background:#0a0a0a;color:#e2e8f0}
     .container{max-width:720px;margin:0 auto;padding:1.5rem}
-    h1{color:#c4b5fd;margin-bottom:1rem}
+    h1{color:#c4b5fd;margin-bottom:.5rem;font-size:1.5rem}
+    .subtitle{color:#64748b;font-size:.9rem;margin-bottom:1.25rem}
     a{color:#c4b5fd}
-    .card{background:#1a1a2e;border:1px solid #2d2d44;border-radius:10px;padding:1rem;margin:.5rem 0;transition:border-color .15s}
-    .card:hover{border-color:#7c3aed}
+    .card{background:#1a1a2e;border:1px solid #2d2d44;border-radius:12px;padding:1.25rem;margin:.75rem 0;transition:border-color .2s,transform .1s}
+    .card:hover{border-color:#7c3aed;transform:translateY(-1px)}
     .card a{display:block;text-decoration:none;color:inherit}
-    .card-a{display:flex;justify-content:space-between;align-items:flex-start}
-    .card-topic{font-weight:600;margin-bottom:.25rem}
-    .card-meta{color:#64748b;font-size:.8rem}
-    .badge{padding:3px 10px;border-radius:99px;font-size:.75rem;font-weight:600}
-    .badge-intro{background:#7c3aed;color:#fff}
-    .badge-defend{background:#7c3aed;color:rgba(255,255,255,.7)}
-    .badge-reverse{background:#f59e0b;color:#fff}
-    .badge-synthesize{background:#22c55e;color:#fff}
-    .btn-link{display:inline-block;padding:4px 10px;border-radius:6px;font-size:.8rem;text-decoration:none;font-weight:600;margin-left:.75rem}
-    .btn-replay{border:1px solid rgba(124,58,237,.4);color:#c4b5fd}
+    .card-card{display:flex;justify-content:space-between;align-items:center;gap:1rem}
+    .card-topic{font-weight:600;font-size:1.05rem;margin-bottom:.35rem;color:#f8fafc}
+    .card-belief{color:#94a3b8;font-size:.85rem;font-style:italic;margin-bottom:.5rem}
+    .card-meta{display:flex;gap:.75rem;color:#64748b;font-size:.78rem;flex-wrap:wrap}
+    .card-meta span{display:flex;align-items:center;gap:.25rem}
+    .badge{display:inline-block;padding:3px 10px;border-radius:99px;font-size:.72rem;font-weight:600;letter-spacing:.03em}
+    .badge-intro{background:rgba(124,58,237,.2);color:#a78bfa}
+    .badge-defend{background:rgba(236,72,153,.2);color:#f472b6}
+    .badge-reverse{background:rgba(34,197,94,.2);color:#4ade80}
+    .badge-synthesize{background:rgba(34,197,94,.25);color:#22c55e;border:1px solid rgba(34,197,94,.3)}
+    .difficulty-badge{padding:2px 8px;border-radius:6px;font-size:.7rem;font-weight:700}
+    .diff-casual{color:#4ade80}
+    .diff-steel{color:#a78bfa}
+    .diff-champion{color:#f87171}
+    .actions{display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.6rem}
+    .btn-link{display:inline-flex;align-items:center;gap:.3rem;padding:5px 12px;border-radius:7px;font-size:.8rem;text-decoration:none;font-weight:600;transition:background .15s}
+    .btn-replay{border:1px solid rgba(124,58,237,.4);color:#c4b5fd;background:transparent}
     .btn-replay:hover{background:rgba(124,58,237,.15)}
-    .btn-resume{border:1px solid rgba(245,158,11,.4);color:#fbbf24}
+    .btn-resume{border:1px solid rgba(245,158,11,.4);color:#fbbf24;background:transparent}
     .btn-resume:hover{background:rgba(245,158,11,.15)}
+    .btn-pdf{border:1px solid rgba(148,163,184,.3);color:#94a3b8;background:transparent}
+    .btn-pdf:hover{background:rgba(148,163,184,.1);color:#e2e8f0}
+    .empty-state{text-align:center;padding:3rem 1rem;color:#64748b}
+    .empty-state a{color:#a78bfa;font-weight:600}
+    .turn-count{display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:24px;padding:0 8px;border-radius:12px;background:rgba(124,58,237,.15);color:#c4b5fd;font-weight:700;font-size:.75rem}
     </style>
 </head>
 <body>
 <div class="container">
-    <a href="/" style="color:#94a3b8;text-decoration:none">← Home</a>
+    <a href="/" style="color:#94a3b8;text-decoration:none;font-size:.9rem">← Home</a>
     <h1>Debate History</h1>
+    <p class="subtitle">{{ sessions|length }} debates logged</p>
+
     {% for s in sessions %}
     <div class="card">
-        <div class="card-a">
-            <div>
+        <div class="card-card">
+            <div style="flex:1;min-width:0">
                 <div class="card-topic">{{ s.topic }}</div>
+                <div class="card-belief">{{ s.user_belief[:80] }}{% if s.user_belief|length > 80 %}…{% endif %}</div>
                 <div class="card-meta">
-                    <span>{{ s.user_side }}</span> ·
-                    <span>{{ s.turns | length }} turns</span> ·
-                    <span>{{ s.started_at }}</span>
+                    <span>
+                        <span class="difficulty-badge diff-{{ s.difficulty or 'steel' }}">{{ (s.difficulty or 'steel')|upper }}</span>
+                    </span>
+                    <span>
+                        <span style="color:#ec4899;">{{ "Pro" if s.user_side == "pro" else "Con" }}</span>
+                    </span>
+                    <span>
+                        <span class="turn-count" title="Total turns">{{ s.turns|length }}</span> turns
+                    </span>
+                    <span>📅 {{ s.started_at[:16] if s.started_at else 'unknown' }}</span>
                 </div>
-                <div style="margin-top:.5rem">
-                    <span class="badge badge-{{ s.phase }}">{{ s.phase }}</span>
+                <div class="actions">
+                    <span class="badge badge-{{ s.phase }}">{{ s.phase|upper }}</span>
                     <a href="/replay/{{ s.id }}" class="btn-link btn-replay">🎬 Replay</a>
-                    {% if s.phase != 'synthesize' %}
+                    {% if s.phase == 'synthesize' %}
+                    <a href="/api/export-pdf/{{ s.id }}" class="btn-link btn-pdf" title="Download this debate as PDF">📄 PDF</a>
+                    {% else %}
                     <a href="/debate/{{ s.id }}" class="btn-link btn-resume">→ Resume</a>
                     {% endif %}
                 </div>
@@ -53,7 +79,11 @@
     </div>
     {% endfor %}
     {% if not sessions %}
-    <p style="color:#64748b">No debates yet. <a href="/">Start one →</a></p>
+    <div class="empty-state">
+        <p style="font-size:2rem;margin-bottom:.5rem">🏛️</p>
+        <p>No debates yet. Start your intellectual journey.</p>
+        <a href="/" style="display:inline-block;margin-top:1rem;padding:.5rem 1.25rem;border:1px solid #7c3aed;border-radius:8px;color:#a78bfa;text-decoration:none">→ Begin a Debate</a>
+    </div>
     {% endif %}
 </div>
 </body>

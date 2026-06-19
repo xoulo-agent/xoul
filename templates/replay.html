@@ -3,20 +3,67 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Xoul — Replay {{ session.topic }}</title>
+    <title>Xoul — Replay {{ session.topic[:60] }}</title>
     <link rel="stylesheet" href="/static/debate.css">
     <style>
-        .replay-header { background: #1a1a2e; border: 1px solid #2d2d44; border-radius: 10px; padding: 1.25rem; margin: 1rem 0; }
-        .replay-header h2 { color: #c4b5fd; margin-bottom: .5rem; }
-        .replay-meta { color: #64748b; font-size: .85rem; }
-        .replay-meta span { margin-right: 1.25rem; }
+        .replay-header {
+            background: linear-gradient(135deg, #1a1a2e 0%, #2d2d44 100%);
+            border: 1px solid #3d3d5c;
+            border-radius: 12px;
+            padding: 1.5rem;
+            margin: 1rem 0;
+            box-shadow: 0 4px 24px rgba(124, 58, 237, 0.08);
+        }
+        .replay-header h2 {
+            color: #c4b5fd;
+            margin-bottom: .5rem;
+            font-size: 1.35rem;
+        }
+        .replay-header .belief {
+            color: #94a3b8;
+            font-style: italic;
+            font-size: .95rem;
+            margin-bottom: .75rem;
+        }
+        .replay-meta {
+            display: flex;
+            gap: 1rem;
+            flex-wrap: wrap;
+            color: #64748b;
+            font-size: .82rem;
+        }
+        .replay-meta span {
+            display: flex;
+            align-items: center;
+            gap: .3rem;
+        }
+        .difficulty-badge {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 6px;
+            font-size: .7rem;
+            font-weight: 700;
+            letter-spacing: .04em;
+        }
+        .diff-casual { color: #4ade80; background: rgba(34,197,94,.15); }
+        .diff-steel { color: #a78bfa; background: rgba(124,58,237,.15); }
+        .diff-champion { color: #f87171; background: rgba(239,68,68,.15); }
         .phase-group { margin: 1.25rem 0; }
-        .phase-badge { display: inline-block; padding: 4px 12px; border-radius: 99px; font-size: .75rem; font-weight: 700; letter-spacing: .06em; margin-bottom: .5rem; text-transform: uppercase; }
+        .phase-badge {
+            display: inline-block;
+            padding: 4px 12px;
+            border-radius: 99px;
+            font-size: .72rem;
+            font-weight: 700;
+            letter-spacing: .06em;
+            margin-bottom: .5rem;
+            text-transform: uppercase;
+        }
         .phase-intro { background: rgba(124,58,237,.15); color: #a78bfa; border: 1px solid rgba(124,58,237,.3); }
         .phase-defend { background: rgba(236,72,153,.15); color: #f472b6; border: 1px solid rgba(236,72,153,.3); }
         .phase-reverse { background: rgba(34,197,94,.15); color: #4ade80; border: 1px solid rgba(34,197,94,.3); }
         .phase-synthesize { background: rgba(245,158,11,.15); color: #fbbf24; border: 1px solid rgba(245,158,11,.3); }
-        .turn-time { font-size: .7rem; color: #475569; margin-top: .35rem; }
+        .turn-time { font-size: .65rem; color: #475569; margin-top: .35rem; }
         .turn { padding: 1rem 1.25rem; border-radius: 10px; margin: .4rem 0; max-width: 92%; }
         .t-user { background: #0f0f2a; border-left: 3px solid #ec4899; margin-right: auto; }
         .t-ai { background: #1a1a2e; border-left: 3px solid #7c3aed; margin-left: auto; }
@@ -26,6 +73,72 @@
         .label-coach { color: #4ade80; }
         .label-debrief { color: #fbbf24; }
         .t-text { white-space: pre-wrap; font-size: .95rem; color: #cbd5e1; line-height: 1.7; }
+        .actions-row {
+            display: flex;
+            gap: .75rem;
+            justify-content: center;
+            margin: 2rem 0;
+            flex-wrap: wrap;
+        }
+        .btn-action {
+            padding: .6rem 1.4rem;
+            border-radius: 8px;
+            font-size: .9rem;
+            font-weight: 600;
+            text-decoration: none;
+            transition: transform .15s, box-shadow .15s;
+            display: inline-flex;
+            align-items: center;
+            gap: .4rem;
+        }
+        .btn-action:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 4px 12px rgba(0,0,0,.3);
+        }
+        .btn-outline {
+            color: #c4b5fd;
+            border: 1px solid #7c3aed;
+            background: transparent;
+            cursor: pointer;
+        }
+        .btn-outline:hover { background: rgba(124,58,237,.1); }
+        .btn-pdf {
+            color: #94a3b8;
+            border: 1px solid #475569;
+            background: transparent;
+            cursor: pointer;
+        }
+        .btn-pdf:hover { background: rgba(148,163,184,.1); color: #e2e8f0; }
+        .btn-score {
+            color: #fbbf24;
+            border: 1px solid rgba(245,158,11,.4);
+            background: transparent;
+            cursor: pointer;
+        }
+        .btn-score:hover { background: rgba(245,158,11,.1); }
+        .score-panel {
+            background: #1a1a2e;
+            border: 1px solid #3d3d5c;
+            border-radius: 12px;
+            padding: 1.5rem;
+            margin: 1.25rem 0;
+            display: none;
+        }
+        .score-panel.visible { display: block; }
+        .score-title {
+            color: #fbbf24;
+            font-size: 1rem;
+            font-weight: 700;
+            margin-bottom: 1rem;
+            text-transform: uppercase;
+            letter-spacing: .05em;
+        }
+        .sr { display: flex; gap: 1rem; align-items: center; padding: .5rem 0; }
+        .sr:not(:last-child) { border-bottom: 1px solid #2d2d44; }
+        .sl { min-width: 80px; font-weight: 600; font-size: .85rem; text-transform: uppercase; letter-spacing: .05em; color: #94a3b8; }
+        .sbar { flex: 1; height: 8px; background: #0f0f1a; border-radius: 4px; overflow: hidden; }
+        .sfill { height: 100%; border-radius: 4px; background: linear-gradient(90deg, #7c3aed, #ec4899); transition: width .6s ease-out; }
+        .sval { min-width: 36px; text-align: right; font-weight: 700; font-size: 1.05rem; }
     </style>
 </head>
 <body>
@@ -34,20 +147,28 @@
 
     <div class="replay-header">
         <h2>{{ session.topic }}</h2>
+        <div class="belief">"{{ session.user_belief[:120] }}{% if session.user_belief|length > 120 %}…{% endif %}"</div>
         <div class="replay-meta">
-            <span>📖 {{ session.user_belief }}</span>
-            <span>⚖️ {{ session.user_side }}</span>
-            <span>🧠 {{ session.turns | length }} turns</span>
-            <span>📅 {{ session.started_at }}</span>
+            <span>⚖️ {{ session.user_side|upper }}</span>
+            <span>
+                🧠 <span style="color:#c4b5fd;font-weight:700">{{ session.turns|length }}</span> turns
+            </span>
+            <span>
+                <span class="difficulty-badge diff-{{ session.difficulty or 'steel' }}">
+                    {{ (session.difficulty or 'steel')|upper }}
+                </span>
+            </span>
+            <span>📅 {{ session.started_at[:16] if session.started_at else 'unknown' }}</span>
         </div>
     </div>
 
+    <!-- Turn-by-turn replay -->
     {% set ns = {'phase': ''} %}
     {% for t in session.turns %}
     {% if ns.phase != t.phase %}
     {% set ns.phase = t.phase %}
     <div class="phase-group">
-        <span class="phase-badge phase-{{ t.phase }}">{{ t.phase }}</span>
+        <span class="phase-badge phase-{{ t.phase }}">{{ t.phase }} Phase</span>
     {% endif %}
 
     {% set is_user = t.role == 'user' %}
@@ -56,7 +177,7 @@
             {{ 'YOU' if is_user else ('XOUL (COACH)' if t.phase == 'reverse' else ('XOUL (DEBRIEF)' if t.phase == 'synthesize' else 'XOUL')) }}
         </div>
         <div class="t-text">{{ t.content }}</div>
-        <div class="turn-time">{{ t.timestamp }}</div>
+        <div class="turn-time">{{ t.timestamp[:16] if t.timestamp else '' }}</div>
     </div>
     {% endfor %}
 
@@ -70,15 +191,83 @@
     </div>
     {% endif %}
 
-    <div style="margin:2rem 0; text-align:center">
+    <!-- Actions -->
+    <div class="actions-row">
         {% if session.phase == 'synthesize' %}
-        <a href="/debate/{{ session.id }}" class="btn btn-outline" style="color:#c4b5fd;border:1px solid #7c3aed;padding:.5rem 1.25rem;border-radius:8px;text-decoration:none;font-size:.9rem">
-            ↻ Return to this debate
-        </a>
+        <a href="/debate/{{ session.id }}" class="btn-action btn-outline">↻ Return to Debate</a>
+        <a href="/api/export-pdf/{{ session.id }}" class="btn-action btn-pdf" title="Download as PDF">📄 Export PDF</a>
+        <button class="btn-action btn-score" id="score-btn" title="Show debate scores">📊 Show Scores</button>
         {% else %}
-        <span style="color:#64748b;font-size:.9rem">This debate is not yet complete.</span>
+        <a href="/debate/{{ session.id }}" class="btn-action btn-outline">→ Resume Debate</a>
         {% endif %}
+        <a href="/" class="btn-action btn-pdf">🏠 New Debate</a>
     </div>
+
+    <!-- Score Panel -->
+    {% if session.phase == 'synthesize' %}
+    <div class="score-panel" id="score-panel">
+        <div class="score-title">📊 Debate Analysis</div>
+        <div id="score-content">
+            <div style="text-align:center;color:#64748b;padding:1rem">Loading scores…</div>
+        </div>
+    </div>
+    {% endif %}
 </div>
+
+<script>
+{% if session.phase == 'synthesize' %}
+(function(){
+    var scoreBtn = document.getElementById('score-btn');
+    var scorePanel = document.getElementById('score-panel');
+    var scoreContent = document.getElementById('score-content');
+
+    scoreBtn.addEventListener('click', function(){
+        if (scorePanel.classList.contains('visible')) {
+            scorePanel.classList.remove('visible');
+            return;
+        }
+        scorePanel.classList.add('visible');
+        scoreContent.innerHTML = '<div style="text-align:center;color:#64748b;padding:1rem">Analyzing debate…</div>';
+        scoreBtn.textContent = '⏳ Loading…';
+
+        fetch('/api/score/{{ session.id }}', { method: 'POST' })
+        .then(function(r){ return r.json(); })
+        .then(function(data){
+            if (data.conviction !== undefined) {
+                var metrics = [
+                    { label: 'Conviction', value: data.conviction },
+                    { label: 'Fairness', value: data.fairness },
+                    { label: 'Depth', value: data.depth },
+                    { label: 'Surprise', value: data.surprise },
+                ];
+                var html = '';
+                for (var i = 0; i < metrics.length; i++) {
+                    html += '<div class="sr">';
+                    html += '<span class="sl">' + metrics[i].label + '</span>';
+                    html += '<div class="sbar"><div class="sfill" style="width:0%"></div></div>';
+                    html += '<span class="sval">' + metrics[i].value + '%</span>';
+                    html += '</div>';
+                }
+                scoreContent.innerHTML = html;
+                // Animate bars after render
+                setTimeout(function(){
+                    document.querySelectorAll('.sfill').forEach(function(bar, idx){
+                        bar.style.width = metrics[idx].value + '%';
+                    });
+                    scoreBtn.textContent = '📊 Show Scores';
+                }, 50);
+            } else {
+                scoreContent.innerHTML = '<div style="text-align:center;color:#94a3b8;padding:1rem">Score unavailable.</div>';
+                scoreBtn.textContent = '📊 Show Scores';
+            }
+        })
+        .catch(function(e){
+            scoreContent.innerHTML = '<div style="text-align:center;color:#64748b;padding:1rem">Could not load scores.</div>';
+            scoreBtn.textContent = '📊 Show Scores';
+        });
+    });
+})();
+{% endif %}
+</script>
 </body>
 </html>
