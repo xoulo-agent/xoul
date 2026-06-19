@@ -1,10 +1,13 @@
+import asyncio
 import json
 import logging
 import os
+from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from enum import Enum
-from typing import Optional
+from pathlib import Path
+from typing import AsyncGenerator, Optional
 
 import httpx
 
@@ -12,6 +15,35 @@ logger = logging.getLogger(__name__)
 
 OLLAMA_BASE = os.getenv("OLLAMA_BASE", "http://localhost:11434")
 MODEL = os.getenv("XOUL_MODEL", "gemma4:26b")
+
+# Tunable round counts per phase
+ROUNDS_DEFEND = int(os.getenv("XOUL_ROUNDS_DEFEND", "3"))
+ROUNDS_REVERSE = int(os.getenv("XOUL_ROUNDS_REVERSE", "3"))
+
+# Session TTL — auto-expire sessions older than this many hours
+SESSION_TTL_HOURS = int(os.getenv("XOUL_SESSION_TTL_HOURS", "168"))  # 7 days default
+
+# Request tracing
+_request_count: int = 0
+_request_total_time: float = 0.0
+_request_times: list[float] = []
+
+
+def get_stats() -> dict:
+    """Return basic request statistics."""
+    if _request_times:
+        avg = sum(_request_times) / len(_request_times)
+        p95 = sorted(_request_times)[int(len(_request_times) * 0.95)] if len(_request_times) > 1 else avg
+    else:
+        avg = 0.0
+        p95 = 0.0
+    return {
+        "total_requests": _request_count,
+        "average_ms": round(avg * 1000, 1),
+        "p95_ms": round(p95 * 1000, 1),
+        "model": MODEL,
+        "ollama_base": OLLAMA_BASE,
+    }
 
 
 class Phase(str, Enum):
@@ -342,18 +374,21 @@ class DebateEngine:
             return response
 
     async def auto_advance(self, session: DebateSession) -> bool:
-        """Advance phase after each exchange. Returns True if phase changed."""
+        """Advance phase after each exchange. Returns True if phase changed.
+
+        Round counts are configurable via XOUL_ROUNDS_DEFEND / XOUL_ROUNDS_REVERSE env vars.
+        """
         if session.phase == Phase.INTRO.value:
             session.phase = Phase.DEFEND.value
             return True
         if session.phase == Phase.DEFEND.value:
             session.rounds_defended += 1
-            if session.rounds_defended >= 3:
+            if session.rounds_defended >= ROUNDS_DEFEND:
                 session.phase = Phase.REVERSE.value
                 return True
         if session.phase == Phase.REVERSE.value:
             session.rounds_reversed += 1
-            if session.rounds_reversed >= 3:
+            if session.rounds_reversed >= ROUNDS_REVERSE:
                 session.phase = Phase.SYNTHESIZE.value
                 return True
         return False
@@ -424,11 +459,16 @@ class DebateEngine:
         return {k: 70 for k in ("conviction", "fairness", "depth", "surprise")}
 
     async def _call(self, system: str, messages: list[dict]) -> str:
-        """Call Ollama with error recovery and structured logging."""
+        """Call Ollama with error recovery, structured logging, and timing."""
+        import time
+
+        global _request_count, _request_times
+
         if not self._running:
             raise LLMError(
                 "The service is shutting down. Please refresh the page."
             )
+        t0 = time.monotonic()
         try:
             resp = await self.client.post(
                 "/api/chat",
@@ -465,6 +505,10 @@ class DebateEngine:
                 "Something went wrong connecting to the AI. "
                 "Please try again."
             )
+        finally:
+            elapsed = time.monotonic() - t0
+            _request_count += 1
+            _request_times.append(elapsed)
 
         if resp.status_code == 404:
             logger.warning("Model '%s' not found on Ollama", MODEL)
@@ -503,6 +547,157 @@ class DebateEngine:
         if result:
             return result
         raise LLMError("Ollama returned an empty response")
+
+    async def stream_call(
+        self, system: str, messages: list[dict]
+    ) -> AsyncGenerator[str, None]:
+        """Call Ollama with streaming for real-time token delivery.
+
+        Yields each token chunk as it arrives via SSE-compatible format.
+        """
+        import time
+
+        global _request_count, _request_times
+
+        if not self._running:
+            yield "event: error\ndata: {\"error\": \"The service is shutting down. Please refresh the page.\"}\n\n"
+            return
+
+        t0 = time.monotonic()
+        try:
+            async with self.client.stream(
+                "POST",
+                "/api/chat",
+                json={
+                    "model": MODEL,
+                    "messages": [
+                        {"role": "system", "content": system}
+                    ]
+                    + messages,
+                    "options": {
+                        "temperature": 0.7,
+                        "num_ctx": 16384,
+                    },
+                    "stream": True,
+                },
+                timeout=httpx.Timeout(60.0, read=60.0),
+            ) as stream:
+                if stream.status_code == 404:
+                    logger.warning("Model '%s' not found on Ollama", MODEL)
+                    yield (
+                        "event: error\n"
+                        'data: {"error": "My model isn\'t available right now. '
+                        "Please check the server configuration."
+                        "\"}\n\n"
+                    )
+                    return
+                if stream.status_code != 200:
+                    logger.error("Ollama returned HTTP %d", stream.status_code)
+                    yield (
+                        "event: error\n"
+                        'data: {"error": "Ollama returned an unexpected error. '
+                        "Please try again later."
+                        "\"}\n\n"
+                    )
+                    return
+
+                buffer = ""
+                async for line in stream.aiter_lines():
+                    if not line.strip():
+                        continue
+                    try:
+                        chunk = json.loads(line)
+                        token = chunk.get("message", {}).get("content", "")
+                        if token:
+                            buffer += token
+                            yield f"data: {json.dumps(token)}\n\n"
+                    except json.JSONDecodeError:
+                        continue
+
+                # Signal end of stream
+                yield "event: done\ndata: {}\n\n"
+        except httpx.ConnectError:
+            logger.error("Cannot connect to Ollama at %s", OLLAMA_BASE)
+            yield (
+                "event: error\n"
+                'data: {"error": "I can\'t reach Ollama right now. '
+                "Please check the connection and try again."
+                "\"}\n\n"
+            )
+        except httpx.TimeoutException:
+            logger.error("Ollama stream timed out after 60s")
+            yield (
+                "event: error\n"
+                'data: {"error": "Ollama timed out. Try again in a moment."}\n\n'
+            )
+        except Exception:
+            logger.exception("Unexpected error in streaming call")
+            yield (
+                "event: error\n"
+                'data: {"error": "Something went wrong. Please try again."}\n\n'
+            )
+        finally:
+            elapsed = time.monotonic() - t0
+            _request_count += 1
+            _request_times.append(elapsed)
+
+    async def respond_stream(
+        self, session: DebateSession, user_message: str
+    ) -> AsyncGenerator[str, None]:
+        """Stream an AI response, yield SSE-compatible chunks.
+
+        Appends user turn immediately, streams AI tokens, then appends
+        the final AI turn after completion. Callers MUST save the session
+        after the generator finishes.
+        """
+        turn = Turn(role="user", content=user_message, phase=session.phase)
+        session.turns.append(turn)
+
+        recent = session.turns[-10:]
+        messages: list[dict[str, str]] = [
+            {
+                "role": "user",
+                "content": (
+                    f"Topic: {session.topic}\nYour belief: {session.user_belief}"
+                ),
+            }
+        ] + [
+            {"role": t.role, "content": t.content} for t in recent
+        ]
+
+        prompt = _get_prompt(session.phase, session.difficulty)
+        if not prompt:
+            prompt = _get_prompt(session.phase, Difficulty.STEEL.value)
+
+        full_response = ""
+        async for chunk in self.stream_call(prompt, messages):
+            yield chunk
+            # Accumulate the full response from data chunks
+            if chunk.startswith("data: "):
+                try:
+                    token = json.loads(chunk[6:])
+                    if isinstance(token, str):
+                        full_response += token
+                    elif isinstance(token, dict) and "error" in token:
+                        # Error event - return early
+                        return
+                except (json.JSONDecodeError, KeyError):
+                    pass
+            elif chunk.startswith("event: done"):
+                break
+
+        # Append the full AI response as a turn
+        if full_response:
+            ai_turn = Turn(
+                role="assistant", content=full_response, phase=session.phase
+            )
+            session.turns.append(ai_turn)
+        else:
+            # Stream produced nothing - return error
+            yield (
+                "event: error\n"
+                "data: {\"error\": \"No response received from AI. Please try again.\"}\n\n"
+            )
 
     async def health_check(self) -> bool:
         """Check if Ollama is reachable and the model is loaded."""

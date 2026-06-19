@@ -79,7 +79,7 @@
     }
     updatePhases(curPhase);
 
-    // Send
+    // Send with streaming support
     function send() {
         var inp = document.getElementById('input');
         var btn = document.getElementById('send-btn');
@@ -89,39 +89,142 @@
         btn.disabled = true;
 
         chat.innerHTML += '<div class="turn t-user"><div class="t-label">YOU</div><div class="t-text">' + esc(msg) + '</div></div>';
-        document.getElementById('loading').style.display = 'block';
         scrollToBot();
 
         var body = new FormData();
         body.append('session_id', SID);
         body.append('message', msg);
 
-        fetch('/api/send', { method: 'POST', body: body })
-        .then(function(r){ return r.json(); })
-        .then(function(data){
-            document.getElementById('loading').style.display = 'none';
+        // Use streaming endpoint
+        fetch('/api/send/stream', { method: 'POST', body: body })
+        .then(function(r){
+            if (r.headers.get('content-type') && r.headers.get('content-type').includes('application/json')) {
+                // Non-streaming fallback (error response)
+                return r.json().then(function(json){
+                    return { streaming: false, data: json };
+                });
+            }
+            return { streaming: true, reader: r.body.getReader() };
+        })
+        .then(function(result){
+            if (!result.streaming && result.data) {
+                // Error case
+                document.getElementById('loading').style.display = 'none';
+                var data = result.data;
+                if (data.error) {
+                    chat.innerHTML += '<div class="turn t-steel"><div class="t-label">ERROR</div><div class="t-text">' + esc(data.error) + '</div></div>';
+                } else {
+                    var label, cls;
+                    if (data.phase === 'reverse') { cls = 't-coach'; label = 'XOUL (COACH)'; }
+                    else if (data.phase === 'synthesize') { cls = 't-synth'; label = 'XOUL (DEBRIEF)'; }
+                    else { cls = 't-steel'; label = 'XOUL'; }
+                    chat.innerHTML += '<div class="turn ' + cls + '"><div class="t-label">' + label + '</div><div class="t-text">' + esc(data.response) + '</div></div>';
+                }
+                scrollToBot();
+                btn.disabled = false;
+                return;
+            }
 
-            if (data.phase && data.phase !== curPhase) updatePhases(data.phase);
-
+            // Streaming mode
+            var reader = result.reader;
+            var decoder = new TextDecoder('utf-8');
+            var buffer = '';
+            // Determine the label for this response
             var label, cls;
-            if (data.phase === 'reverse') { cls = 't-coach'; label = 'XOUL (COACH)'; }
-            else if (data.phase === 'synthesize') { cls = 't-synth'; label = 'XOUL (DEBRIEF)'; }
+            if (curPhase === 'reverse') { cls = 't-coach'; label = 'XOUL (COACH)'; }
+            else if (curPhase === 'synthesize') { cls = 't-synth'; label = 'XOUL (DEBRIEF)'; }
             else { cls = 't-steel'; label = 'XOUL'; }
 
-            chat.innerHTML += '<div class="turn ' + cls + '"><div class="t-label">' + label + '</div><div class="t-text">' + esc(data.response) + '</div></div>';
-            scrollToBot();
+            // Create streaming response element
+            var streamDiv = document.createElement('div');
+            streamDiv.className = 'turn ' + cls;
+            streamDiv.innerHTML = '<div class="t-label">' + label + '</div><div class="t-text"></div>';
+            chat.appendChild(streamDiv);
+            var textEl = streamDiv.querySelector('.t-text');
+            var streamContent = '';
+            document.getElementById('loading').style.display = 'none';
 
-            if (data.phase === 'synthesize') {
-                document.getElementById('input-area').style.display = 'none';
-                document.getElementById('score-btn').style.display = 'inline-block';
+            function readChunk() {
+                return reader.read().then(function(res){
+                    if (res.done) return;
+                    buffer += decoder.decode(res.value, {stream: true});
+                    var lines = buffer.split('\n');
+                    buffer = lines.pop();
+
+                    for (var i = 0; i < lines.length; i++) {
+                        var line = lines[i];
+                        if (line.startsWith('data: ')) {
+                            var jsonStr = line.slice(6);
+                            try {
+                                var data = JSON.parse(jsonStr);
+                                if (typeof data === 'string') {
+                                    // Token chunk - append immediately
+                                    streamContent += data;
+                                    // Render as markdown-lite (basic handling)
+                                    textEl.innerHTML = renderMarkdown(streamContent);
+                                    scrollToBot();
+                                } else if (data.error) {
+                                    textEl.innerHTML = esc(data.error);
+                                    textEl.style.color = '#ef4444';
+                                    btn.disabled = false;
+                                    return;
+                                } else if (data.phase) {
+                                    // Phase change
+                                    updatePhases(data.phase);
+                                    if (data.message) {
+                                        streamContent += '\n\n' + data.message;
+                                        textEl.innerHTML = renderMarkdown(streamContent);
+                                        scrollToBot();
+                                    }
+                                }
+                            } catch(e) {
+                                // Raw data - just append
+                                if (jsonStr !== '{}') {
+                                    streamContent += jsonStr;
+                                    textEl.innerHTML = renderMarkdown(streamContent);
+                                }
+                            }
+                        } else if (line.startsWith('event: done')) {
+                            // Stream complete
+                            btn.disabled = false;
+                            if (curPhase === 'synthesize') {
+                                document.getElementById('input-area').style.display = 'none';
+                                document.getElementById('score-btn').style.display = 'inline-block';
+                            }
+                            return;
+                        }
+                    }
+                    return readChunk();
+                });
             }
+            return readChunk();
         })
         .catch(function(e){
             document.getElementById('loading').style.display = 'none';
             chat.innerHTML += '<div class="turn t-steel"><div class="t-label">ERROR</div><div class="t-text">' + esc(e.message) + '</div></div>';
             scrollToBot();
+            btn.disabled = false;
         });
-        btn.disabled = false;
+    }
+
+    // Simple markdown renderer for streaming content
+    function renderMarkdown(text) {
+        var html = esc(text);
+        // Code blocks
+        html = html.replace(/```([\s\S]*?)```/g, '<code class="inline-code">$1</code>');
+        // Inline code
+        html = html.replace(/`([^`]+)`/g, '<code class="inline-code">$1</code>');
+        // Bold
+        html = html.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+        // Italic
+        html = html.replace(/\*([^*]+)\*/g, '<em>$1</em>');
+        // Headers
+        html = html.replace(/^### (.+)$/gm, '<strong style="font-size:1.1em">$1</strong><br>');
+        html = html.replace(/^## (.+)$/gm, '<strong style="font-size:1.2em">$1</strong><br>');
+        html = html.replace(/^# (.+)$/gm, '<strong style="font-size:1.3em">$1</strong><br>');
+        // Line breaks
+        html = html.replace(/\n/g, '<br>');
+        return html;
     }
 
     document.getElementById('send-btn').addEventListener('click', send);

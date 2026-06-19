@@ -5,15 +5,17 @@ import logging
 import os
 import uuid
 from contextlib import asynccontextmanager
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
 
 import jinja2
 from fastapi import FastAPI, Form, Request
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from engine.debate import DebateEngine, DebateSession, Phase
+from engine.debate import DebateEngine, DebateSession, Phase, get_stats, SESSION_TTL_HOURS
+from data.topics import STARTING_TOPICS
 
 logger = logging.getLogger(__name__)
 
@@ -293,6 +295,116 @@ async def send_message(request: Request) -> JSONResponse:
     )
 
 
+@app.post("/api/send/stream")
+async def send_message_stream(request: Request):
+    """Send a message with SSE streaming response."""
+    form = await request.form()
+    session_id = form.get("session_id", "")  # type: ignore[assignment]
+    message = form.get("message", "")  # type: ignore[assignment]
+
+    if not session_id or not message:
+        return JSONResponse(
+            {"error": "session_id and message are required"}, status_code=400
+        )
+    message_str = str(message)
+    session_id_str = str(session_id)
+    if len(message_str) > 5000:
+        return JSONResponse(
+            {"error": "message too long (max 5000 characters)"}, status_code=400
+        )
+
+    lock, _ = await _acquire_lock(session_id_str)
+    try:
+        session = get_session(session_id_str)
+        if session is None:
+            await _release_lock(lock)
+            return JSONResponse({"error": "Session not found"}, status_code=404)
+
+        # Append user turn inside lock
+        turn = Turn(role="user", content=message_str, phase=session.phase)
+        session.turns.append(turn)
+        recent = session.turns[-10:]
+        messages: list[dict[str, str]] = [
+            {
+                "role": "user",
+                "content": (
+                    f"Topic: {session.topic}\\nYour belief: {session.user_belief}"
+                ),
+            }
+        ] + [
+            {"role": t.role, "content": t.content} for t in recent
+        ]
+
+        phase_before = session.phase
+        difficulty = session.difficulty
+
+        # Create copy of session data for the generator
+        session_data = session.to_dict()
+        await _release_lock(lock)
+    except Exception:
+        await _release_lock(lock)
+        raise
+
+    engine = get_engine()
+
+    async def stream_generator():
+        try:
+            phase_changed = False
+            new_turns = []
+
+            async for chunk in engine.stream_call(
+                "", messages
+            ):
+                yield chunk
+
+                # Parse data chunks for phase changes
+                if chunk.startswith("event: phase_change\n"):
+                    phase_changed = True
+
+            # After streaming, acquire lock and update session
+            lock, _ = await _acquire_lock(session_id_str)
+            try:
+                # Reload session
+                session = get_session(session_id_str)
+                if session is None:
+                    yield "event: error\ndata: {\"error\": \"Session lost\"}\n\n"
+                    return
+
+                advanced = await engine.auto_advance(session)
+                if advanced:
+                    if session.phase == Phase.REVERSE.value:
+                        yield (
+                            "event: phase_change\n"
+                            'data: {"phase": "reverse"}\n\n'
+                        )
+                    elif session.phase == Phase.SYNTHESIZE.value:
+                        yield (
+                            "event: phase_change\n"
+                            'data: {"phase": "synthesizing"}\n\n'
+                        )
+                        reflection = await engine.synthesize(session)
+                        yield f"data: {json.dumps(reflection)}\n\n"
+
+                save_session(session)
+                yield "event: done\ndata: {\"phase\": \"" + session.phase + '"}\n\n'
+            finally:
+                await _release_lock(lock)
+
+        except Exception:
+            logger.exception("Streaming error for session %s", session_id_str)
+            yield "event: error\n"
+            yield 'data: {"error": "Streaming failed."}\n\n'
+
+    return StreamingResponse(
+        stream_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no",
+        },
+    )
+
+
 @app.post("/api/score/{session_id}")
 async def score_session(session_id: str) -> JSONResponse:
     """Score a completed debate session."""
@@ -325,3 +437,39 @@ async def health() -> JSONResponse:
             "model": os.getenv("XOUL_MODEL", "gemma4:26b"),
         }
     )
+
+
+@app.get("/api/stats")
+async def stats() -> JSONResponse:
+    """Return server statistics for observability."""
+    session_files = list(SESSIONS_DIR.glob("*.json"))
+    now = datetime.now(timezone.utc)
+    expired = 0
+    for f in session_files:
+        age_hours = (now.timestamp() - f.stat().st_mtime) / 3600
+        if age_hours > SESSION_TTL_HOURS:
+            expired += 1
+    return JSONResponse(
+        {
+            **get_stats(),
+            "total_sessions": len(session_files),
+            "expired_sessions": expired,
+            "ttl_hours": SESSION_TTL_HOURS,
+        }
+    )
+
+
+@app.post("/api/cleanup-sessions")
+async def cleanup_sessions() -> JSONResponse:
+    """Remove expired session files older than TTL."""
+    now = datetime.now(timezone.utc)
+    cleaned = 0
+    for f in SESSIONS_DIR.glob("*.json"):
+        age_hours = (now.timestamp() - f.stat().st_mtime) / 3600
+        if age_hours > SESSION_TTL_HOURS:
+            try:
+                f.unlink()
+                cleaned += 1
+            except OSError:
+                logger.warning("Failed to remove expired session %s", f.name)
+    return JSONResponse({"cleaned": cleaned, "remaining": len(list(SESSIONS_DIR.glob("*.json")))})
