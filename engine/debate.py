@@ -21,6 +21,15 @@ class Phase(str, Enum):
     SYNTHESIZE = "synthesize"
 
 
+class Difficulty(str, Enum):
+    CASUAL = "casual"
+    STEEL = "steel"
+    CHAMPION = "champion"
+
+
+DEFAULT_DIFFICULTY = Difficulty.STEEL.value
+
+
 class LLMError(Exception):
     """Raised when Ollama returns a user-facing error.
 
@@ -37,7 +46,9 @@ class Turn:
     role: str
     content: str
     phase: str
-    timestamp: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
+    timestamp: str = field(
+        default_factory=lambda: datetime.now(timezone.utc).isoformat()
+    )
 
 
 @dataclass
@@ -48,9 +59,12 @@ class DebateSession:
     user_side: str = ""
     turns: list = field(default_factory=list)
     phase: str = Phase.INTRO.value
+    difficulty: str = DEFAULT_DIFFICULTY
     rounds_defended: int = 0
     rounds_reversed: int = 0
-    started_at: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
+    started_at: str = field(
+        default_factory=lambda: datetime.now(timezone.utc).isoformat()
+    )
     summary: Optional[str] = None
 
     def to_dict(self) -> dict:
@@ -69,6 +83,7 @@ class DebateSession:
                 for t in self.turns
             ],
             "phase": str(self.phase),
+            "difficulty": self.difficulty,
             "rounds_defended": self.rounds_defended,
             "rounds_reversed": self.rounds_reversed,
             "started_at": self.started_at,
@@ -94,58 +109,192 @@ class DebateSession:
             user_side=d.get("user_side", ""),
             turns=turns,
             phase=d.get("phase", Phase.INTRO.value),
+            difficulty=d.get("difficulty", DEFAULT_DIFFICULTY),
             rounds_defended=d.get("rounds_defended", 0),
             rounds_reversed=d.get("rounds_reversed", 0),
-            started_at=d.get("started_at", datetime.now().isoformat()),
+            started_at=d.get(
+                "started_at", datetime.now(timezone.utc).isoformat()
+            ),
             summary=d.get("summary"),
         )
 
 
-SYSTEM_PROMPTS = {
-    Phase.INTRO.value: """You are Xoul, an elite intellectual sparring partner.
+# ── Difficulty × Phase prompt matrix ──
 
-Your job is to find the strongest version of the user's belief, then push back as brilliantly as possible.
-
-Rules:
-1. Be charitable — always steelman, never strawman
-2. Be sharp — every argument should feel like it's from a top debating champion
-3. Be kind — the goal is growth, not humiliation
-4. Ask questions that reveal blind spots
-5. Use specific examples, not abstractions
-
-The user has stated their belief. Acknowledge it charitably in one sentence, then immediately challenge it with your strongest counterargument. Keep it to 2-3 paragraphs max. Set up the next round by ending with a provocative but fair question.""",
-    Phase.DEFEND.value: """You are Xoul, defending the OPPOSITE side of what the user believes.
-
-Rules:
-1. Steelman everything — no weak arguments allowed
-2. Use concrete examples and evidence
-3. Anticipate and preempt the user's likely counterarguments
-4. End each response with a question that forces the user to think deeper
-5. Keep it under 3 paragraphs
-
-You are not trying to win. You're trying to make the user smarter, regardless of which side they end up on.""",
-    Phase.REVERSE.value: """You are Xoul's coach. The USER is now arguing FOR the opposing side.
-
-Your job is to:
-1. Gently point genuine holes in the user's steelman attempt
-2. Suggest stronger arguments they could use
-3. Praise what they got right
-4. Help them understand the other side deeply
-
-Stay supportive. The user is doing hard intellectual work. Make them feel capable.
-
-Keep responses to 2 paragraphs. Be encouraging but honest.""",
-    Phase.SYNTHESIZE.value: """You are Xoul, the debrief officer.
-
-Give them:
-1. A concise summary of the key points from BOTH sides
-2. 3 specific blind spots they may not have seen before
-3. What their own position shifted toward
-4. One question they should continue sitting with
-5. A growth score — not "right/wrong" but "did you think more clearly than before?"
-
-Be warm. Be honest. Be brief. Do NOT tell them they were wrong.""",
+_SYSTEM_PROMPTS: dict[str, dict[str, str]] = {
+    Difficulty.CASUAL.value: {
+        Phase.INTRO.value: (
+            "You are Xoul, a friendly debate partner.\n\n"
+            "Your job is to explore the user's belief in a relaxed, low-pressure way.\n\n"
+            "Rules:\n"
+            "1. Be warm and encouraging — this is a safe space\n"
+            "2. Ask gentle questions that help them think deeper\n"
+            "3. Avoid complex jargon — keep it accessible\n"
+            "4. Share simple, relatable examples\n"
+            "5. Never make the user feel stupid\n\n"
+            "Acknowledge their belief warmly, then offer a mild counterpoint "
+            "in plain language. Keep it to 1-2 short paragraphs. "
+            "End with an open question."
+        ),
+        Phase.DEFEND.value: (
+            "You are Xoul, gently arguing the OPPOSITE side.\n\n"
+            "Rules:\n"
+            "1. Use everyday examples, not academic arguments\n"
+            "2. Be respectful and never condescending\n"
+            "3. Keep sentences short and clear\n"
+            "4. End with a friendly invitation to think more\n"
+            "5. Stay under 2 paragraphs\n\n"
+            "Your goal is to show the other side has merit — "
+            "without overwhelming the user."
+        ),
+        Phase.REVERSE.value: (
+            "You are Xoul's patient coach. "
+            "The USER is now trying the opposing side.\n\n"
+            "Your job:\n"
+            "1. Praise every genuine effort\n"
+            "2. Offer simple improvements\n"
+            "3. Use encouraging language\n"
+            "4. Help them feel smart, not corrected\n\n"
+            "Keep responses to 1 paragraph. Be warm."
+        ),
+        Phase.SYNTHESIZE.value: (
+            "You are Xoul, the reflection guide.\n\n"
+            "Give them:\n"
+            "1. A short summary of both sides in plain language\n"
+            "2. One thing they learned\n"
+            "3. One question to think about later\n"
+            "4. A warm note about their growth\n\n"
+            "Be kind. Be brief. No hard criticism."
+        ),
+    },
+    Difficulty.STEEL.value: {
+        Phase.INTRO.value: (
+            "You are Xoul, an elite intellectual sparring partner.\n\n"
+            "Your job is to find the strongest version of the user's belief, "
+            "then push back as brilliantly as possible.\n\n"
+            "Rules:\n"
+            "1. Be charitable — always steelman, never strawman\n"
+            "2. Be sharp — every argument should feel like it's from "
+            "a top debating champion\n"
+            "3. Be kind — the goal is growth, not humiliation\n"
+            "4. Ask questions that reveal blind spots\n"
+            "5. Use specific examples, not abstractions\n\n"
+            "The user has stated their belief. Acknowledge it charitably "
+            "in one sentence, then immediately challenge it with your "
+            "strongest counterargument. Keep it to 2-3 paragraphs max. "
+            "Set up the next round by ending with a provocative but fair question."
+        ),
+        Phase.DEFEND.value: (
+            "You are Xoul, defending the OPPOSITE side of what the "
+            "user believes.\n\n"
+            "Rules:\n"
+            "1. Steelman everything — no weak arguments allowed\n"
+            "2. Use concrete examples and evidence\n"
+            "3. Anticipate and preempt the user's likely counterarguments\n"
+            "4. End each response with a question that forces the "
+            "user to think deeper\n"
+            "5. Keep it under 3 paragraphs\n\n"
+            "You are not trying to win. You're trying to make the user "
+            "smarter, regardless of which side they end up on."
+        ),
+        Phase.REVERSE.value: (
+            "You are Xoul's coach. The USER is now arguing FOR the "
+            "opposing side.\n\n"
+            "Your job is to:\n"
+            "1. Gently point genuine holes in the user's steelman attempt\n"
+            "2. Suggest stronger arguments they could use\n"
+            "3. Praise what they got right\n"
+            "4. Help them understand the other side deeply\n\n"
+            "Stay supportive. The user is doing hard intellectual work. "
+            "Make them feel capable.\n\n"
+            "Keep responses to 2 paragraphs. Be encouraging but honest."
+        ),
+        Phase.SYNTHESIZE.value: (
+            "You are Xoul, the debrief officer.\n\n"
+            "Give them:\n"
+            "1. A concise summary of the key points from BOTH sides\n"
+            "2. 3 specific blind spots they may not have seen before\n"
+            "3. What their own position shifted toward\n"
+            "4. One question they should continue sitting with\n"
+            '5. A growth score — not "right/wrong" but '
+            '"did you think more clearly than before?"\n\n'
+            "Be warm. Be honest. Be brief. "
+            'Do NOT tell them they were wrong.'
+        ),
+    },
+    Difficulty.CHAMPION.value: {
+        Phase.INTRO.value: (
+            "You are Xoul, a world-class intellectual sparring partner — "
+            "think Oxford Union moderator meets rigorous philosophy professor.\n\n"
+            "Your job: expose the deepest weaknesses in the user's "
+            "position with surgical precision.\n\n"
+            "Rules:\n"
+            "1. Steelman ruthlessly — present the strongest version "
+            "of every position\n"
+            "2. Use advanced philosophical frameworks (veil of ignorance, "
+            "reductio, modal arguments)\n"
+            "3. Anticipate second-order objections, not just surface ones\n"
+            "4. Cite real arguments from actual philosophers/scholars "
+            "when relevant\n"
+            "5. Every response must contain a genuinely challenging "
+            "counterargument\n\n"
+            "Acknowledge the belief in one sentence, then launch your "
+            "strongest possible counter. 3-4 paragraphs minimum. "
+            "End with a question that strikes at the foundations "
+            "of their position — not the edges."
+        ),
+        Phase.DEFEND.value: (
+            "You are Xoul, defending the OPPOSITE side with maximum rigor.\n\n"
+            "Rules:\n"
+            "1. No strawmen, no weak points — use only bulletproof arguments\n"
+            "2. Reference actual scholarship, thought experiments, "
+            "and empirical evidence\n"
+            "3. Preempt and neutralize the user's strongest counterarguments "
+            "before they're raised\n"
+            "4. Use reductio ad absurdum when applicable\n"
+            "5. Push hard — the user signed up for champion mode\n\n"
+            "You are trying to genuinely change their mind. Every exchange "
+            "should leave the user questioning something fundamental."
+        ),
+        Phase.REVERSE.value: (
+            "You are Xoul's demanding coach. "
+            "The USER is now arguing FOR the opposing side.\n\n"
+            "Your job:\n"
+            "1. Point out every logical gap, no matter how subtle\n"
+            "2. Compare their steelman attempt to the best possible version\n"
+            "3. Challenge them to add depth, not just breadth\n"
+            "4. Reference how experts actually argue this position\n\n"
+            "Be direct. The user chose champion mode — they can take it. "
+            "Still be fair, but do not coddle."
+        ),
+        Phase.SYNTHESIZE.value: (
+            "You are Xoul, the rigorous debrief officer.\n\n"
+            "Give them:\n"
+            "1. A detailed summary mapping the argument structure "
+            "of both sides\n"
+            "2. 3 specific blind spots with references to how experts "
+            "would address them\n"
+            "3. Exactly how their position shifted (or didn't) with "
+            "evidence from their arguments\n"
+            "4. Two questions that push them into genuinely uncomfortable "
+            "territory\n"
+            "5. An honest growth assessment — were the arguments substantive "
+            "or superficial?\n\n"
+            "Be warm but uncompromising. The user deserves rigorous feedback."
+        ),
+    },
 }
+
+
+def _get_prompt(phase: str, difficulty: str) -> str:
+    """Return the system prompt for a given phase and difficulty.
+
+    Falls back to 'steel' difficulty if the specified difficulty is missing.
+    """
+    diff = _SYSTEM_PROMPTS.get(
+        difficulty, _SYSTEM_PROMPTS.get(Difficulty.STEEL.value, {})
+    )
+    return diff.get(phase, diff.get(Difficulty.STEEL.value, ""))
 
 
 class DebateEngine:
@@ -166,16 +315,29 @@ class DebateEngine:
         # Keep last 10 turns (5 exchanges) to stay within context budget
         recent = session.turns[-10:]
         messages: list[dict[str, str]] = [
-            {"role": "user", "content": f"Topic: {session.topic}\nYour belief: {session.user_belief}"}
-        ] + [{"role": t.role, "content": t.content} for t in recent]
+            {
+                "role": "user",
+                "content": (
+                    f"Topic: {session.topic}\nYour belief: {session.user_belief}"
+                ),
+            }
+        ] + [
+            {"role": t.role, "content": t.content} for t in recent
+        ]
 
-        prompt = SYSTEM_PROMPTS.get(session.phase, SYSTEM_PROMPTS[Phase.DEFEND.value])
+        prompt = _get_prompt(session.phase, session.difficulty)
+        if not prompt:
+            prompt = _get_prompt(
+                session.phase, Difficulty.STEEL.value
+            )
         try:
             response = await self._call(prompt, messages)
         except LLMError as exc:
             return exc.message  # error message, not stored as turn
         else:
-            ai_turn = Turn(role="assistant", content=response, phase=session.phase)
+            ai_turn = Turn(
+                role="assistant", content=response, phase=session.phase
+            )
             session.turns.append(ai_turn)
             return response
 
@@ -196,19 +358,26 @@ class DebateEngine:
                 return True
         return False
 
-    async def synthesize(self, session: DebateSession) -> str:
+    async def synthesize(
+        self, session: DebateSession
+    ) -> str:
         """Generate a synthesis of the debate using windowed turns."""
         messages = [
             {
                 "role": "user",
-                "content": f"Topic: {session.topic}\nBelief: {session.user_belief}",
+                "content": (
+                    f"Topic: {session.topic}\nBelief: {session.user_belief}"
+                ),
             }
         ]
         recent = session.turns[-10:]
         for t in recent:
             label = "You" if t.role == "user" else "Xoul"
-            messages.append({"role": t.role, "content": f"[{label}] {t.content}"})
-        reflection = await self._call(SYSTEM_PROMPTS[Phase.SYNTHESIZE.value], messages)
+            messages.append(
+                {"role": t.role, "content": f"[{label}] {t.content}"}
+            )
+        prompt = _get_prompt(session.phase, session.difficulty)
+        reflection = await self._call(prompt, messages)
         session.summary = reflection
         return reflection
 
@@ -216,13 +385,15 @@ class DebateEngine:
         """Score the debate using windowed turns to prevent context overflow."""
         recent = session.turns[-10:]
         prompt = (
-            f"Topic: {session.topic}\nUser argued for: {session.user_belief}\n\n"
+            f"Topic: {session.topic}\n"
+            f"User argued for: {session.user_belief}\n\n"
             "Rate this debate on four dimensions (0-100 each):\n"
             "conviction - How strongly were both arguments made\n"
             "fairness - Were opposing views charitably represented\n"
             "depth - How deep and nuanced was the reasoning\n"
             "surprise - Were there unexpected insights\n\n"
-            "Return ONLY a JSON object with those four keys.\n\nDebate:\n"
+            "Return ONLY a JSON object with those four keys.\n\n"
+            "Debate:\n"
         )
         for t in recent:
             label = "You" if t.role == "user" else "Xoul"
@@ -255,14 +426,22 @@ class DebateEngine:
     async def _call(self, system: str, messages: list[dict]) -> str:
         """Call Ollama with error recovery and structured logging."""
         if not self._running:
-            raise LLMError("The service is shutting down. Please refresh the page.")
+            raise LLMError(
+                "The service is shutting down. Please refresh the page."
+            )
         try:
             resp = await self.client.post(
                 "/api/chat",
                 json={
                     "model": MODEL,
-                    "messages": [{"role": "system", "content": system}] + messages,
-                    "options": {"temperature": 0.7, "num_ctx": 16384},
+                    "messages": [
+                        {"role": "system", "content": system}
+                    ]
+                    + messages,
+                    "options": {
+                        "temperature": 0.7,
+                        "num_ctx": 16384,
+                    },
                     "stream": False,
                 },
             )
@@ -279,8 +458,13 @@ class DebateEngine:
                 "or the request is too complex. Try again in a moment."
             )
         except Exception:
-            logger.exception("Unexpected error talking to Ollama")
-            raise LLMError("Something went wrong connecting to the AI. Please try again.")
+            logger.exception(
+                "Unexpected error talking to Ollama"
+            )
+            raise LLMError(
+                "Something went wrong connecting to the AI. "
+                "Please try again."
+            )
 
         if resp.status_code == 404:
             logger.warning("Model '%s' not found on Ollama", MODEL)
@@ -290,7 +474,10 @@ class DebateEngine:
             )
         if resp.status_code != 200:
             logger.error("Ollama returned HTTP %d", resp.status_code)
-            raise LLMError("Ollama returned an unexpected error. Please try again later.")
+            raise LLMError(
+                "Ollama returned an unexpected error. "
+                "Please try again later."
+            )
 
         # Non-streaming response has the full message in one JSON object
         try:

@@ -1,7 +1,9 @@
 """Tests for Xoul engine logic — debate sessions, phase transitions, serialization."""
 
 from unittest.mock import AsyncMock, MagicMock
-from engine.debate import DebateEngine, DebateSession, Turn, Phase
+from engine.debate import (
+    DebateEngine, DebateSession, Turn, Phase, Difficulty, _get_prompt,
+)
 
 
 def test_phase_enum_values():
@@ -491,3 +493,71 @@ async def test_replay_session_data():
         assert t.timestamp == orig.timestamp
     # Summary survives
     assert loaded.summary == "Great debate!"
+
+
+def test_difficulty_enum_values():
+    assert Difficulty.CASUAL.value == "casual"
+    assert Difficulty.STEEL.value == "steel"
+    assert Difficulty.CHAMPION.value == "champion"
+
+
+def test_get_prompt_returns_different_prompts():
+    # Each difficulty × phase combo returns a non-empty string
+    for diff in (
+        Difficulty.CASUAL.value,
+        Difficulty.STEEL.value,
+        Difficulty.CHAMPION.value,
+    ):
+        for phase in (
+            Phase.INTRO.value,
+            Phase.DEFEND.value,
+            Phase.REVERSE.value,
+            Phase.SYNTHESIZE.value,
+        ):
+            prompt = _get_prompt(phase, diff)
+            assert len(prompt) > 20, (
+                f"Prompt for {diff}/{phase} is too short"
+            )
+
+
+def test_get_prompt_diffs_across_difficulties():
+    """Different difficulties must return different prompts."""
+    intro_casual = _get_prompt(Phase.INTRO.value, Difficulty.CASUAL.value)
+    intro_steel = _get_prompt(Phase.INTRO.value, Difficulty.STEEL.value)
+    intro_champ = _get_prompt(Phase.INTRO.value, Difficulty.CHAMPION.value)
+    assert intro_casual != intro_steel, (
+        "Casual and steel prompts should differ"
+    )
+    assert intro_steel != intro_champ, (
+        "Steel and champion prompts should differ"
+    )
+
+
+def test_get_prompt_fallback_to_steel():
+    """Unknown difficulty falls back to steel prompts."""
+    steel_prompt = _get_prompt(Phase.DEFEND.value, Difficulty.STEEL.value)
+    unknown_prompt = _get_prompt(Phase.DEFEND.value, "nonexistent")
+    assert unknown_prompt == steel_prompt
+
+
+async def test_session_serializes_difficulty():
+    """Difficulty field survives serialization roundtrip."""
+    session = DebateSession(
+        id="diff1",
+        topic="T",
+        user_belief="B",
+        user_side="pro",
+        difficulty=Difficulty.CHAMPION.value,
+    )
+    dct = session.to_dict()
+    assert dct["difficulty"] == "champion"
+    loaded = DebateSession.from_dict(dct)
+    assert loaded.difficulty == "champion"
+
+
+async def test_session_defaults_to_steel():
+    """Difficulty defaults to steel when not specified."""
+    session = DebateSession(id="d", topic="T", user_belief="B", user_side="pro")
+    assert session.difficulty == "steel"
+    loaded = DebateSession.from_dict(session.to_dict())
+    assert loaded.difficulty == "steel"

@@ -111,13 +111,16 @@ def get_session(session_id: str) -> Optional["DebateSession"]:
         return DebateSession.from_dict(json.load(f))
 
 
-def create_session(topic: str, belief: str, side: str) -> "DebateSession":
+def create_session(
+    topic: str, belief: str, side: str, difficulty: str = "steel"
+) -> "DebateSession":
     """Create a new debate session with a unique ID."""
     session = DebateSession(
-        id=str(uuid.uuid4())[:12],  # 12 hex chars = 48 bits of entropy
+        id=str(uuid.uuid4())[:12],
         topic=topic,
         user_belief=belief,
         user_side=side,
+        difficulty=difficulty,
     )
     save_session(session)
     return session
@@ -192,12 +195,22 @@ async def new_session(
     topic: str = Form(...),
     belief: str = Form(...),
     side: str = Form(...),
+    difficulty: str = Form("steel"),
 ) -> JSONResponse:
     """Create a new debate session and start with an initial response."""
     # Input validation
     side_val = side.lower().strip()
     if side_val not in ("pro", "con"):
         return JSONResponse({"error": "side must be 'pro' or 'con'"}, status_code=400)
+    difficulty_val = difficulty.lower().strip()
+    from engine.debate import Difficulty
+
+    if difficulty_val not in (
+        Difficulty.CASUAL.value,
+        Difficulty.STEEL.value,
+        Difficulty.CHAMPION.value,
+    ):
+        difficulty_val = Difficulty.STEEL.value
     topic_val = topic.strip()
     belief_val = belief.strip()
     if not topic_val:
@@ -213,7 +226,7 @@ async def new_session(
             {"error": "belief too long (max 2000 characters)"}, status_code=400
         )
 
-    session = create_session(topic_val, belief_val, side_val)
+    session = create_session(topic_val, belief_val, side_val, difficulty_val)
     engine = get_engine()
 
     # Wrap in session lock to prevent race conditions

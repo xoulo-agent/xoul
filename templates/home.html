@@ -32,6 +32,17 @@
                 placeholder="Describe your belief in 1-2 sentences..."></textarea>
         </div>
 
+        <div style="margin:.75rem 0">
+            <div style="color:#94a3b8;font-size:.8rem;text-transform:uppercase;letter-spacing:.06em;font-weight:600;margin-bottom:.35rem">
+                Opponent Strength
+            </div>
+            <div class="flex-row" style="gap:.5rem">
+                <label class="diff-btn"><input type="radio" name="difficulty" value="casual"> 🟢 Casual</label>
+                <label class="diff-btn active"><input type="radio" name="difficulty" value="steel" checked> 🟣 Steel</label>
+                <label class="diff-btn"><input type="radio" name="difficulty" value="champion"> 🔴 Champion</label>
+            </div>
+        </div>
+
         <button class="btn btn-steel" id="start-btn">⚔️  Begin the Xoul Debate</button>
     </div>
 
@@ -42,6 +53,21 @@
 </div>
 <script>
 (function(){
+    // Difficulty button styling
+    document.querySelectorAll('input[name=difficulty]').forEach(function(r){
+        r.addEventListener('change', function(){
+            document.querySelectorAll('.diff-btn').forEach(function(l){
+                l.style.opacity = '0.5';
+            });
+            r.parentElement.style.opacity = '1';
+        });
+    });
+    // Initial state
+    document.querySelectorAll('.diff-btn').forEach(function(l){
+        if (!l.querySelector('input:checked')) {
+            l.style.opacity = '0.5';
+        }
+    });
     var topics = {{ topics | tojson }};
     var sel = document.getElementById('topic-select');
     var belief = document.getElementById('belief-input');
@@ -99,6 +125,7 @@
         body.append('topic', topicTitle);
         body.append('belief', beliefText);
         body.append('side', s);
+        body.append('difficulty', document.querySelector('input[name=difficulty]:checked').value);
 
         var btn = document.getElementById('start-btn');
         btn.textContent = '⏳ Steel is thinking...';
